@@ -1,0 +1,3119 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>IAM | Central de Acessos Dexco</title>
+
+    <meta name="theme-color" content="#000000">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Portal IAM">
+
+    <link rel="manifest" href="./manifest.json">
+    <link rel="apple-touch-icon" href="./icon-192.png">
+
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+
+    <style>
+        :root {
+            --bg: #f4f5f7;
+            --surface: #ffffff;
+            --primary: #050505;
+            --border: #e5e7eb;
+            --text: #111827;
+            --text-light: #6b7280;
+            --success: #10b981;
+            --error: #ef4444;
+            --warning: #f59e0b;
+            --info: #3b82f6;
+            --shadow: 0 10px 25px rgba(0,0,0,0.05);
+        }
+
+        * { box-sizing: border-box; font-family: Inter, system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
+        body { margin: 0; background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+
+        /* Login Screen */
+        #login-screen { position: fixed; inset: 0; background: var(--bg); z-index: 9999; display: flex; align-items: center; justify-content: center; padding: 20px; }
+        .login-box { background: var(--surface); padding: 32px; border-radius: 20px; box-shadow: var(--shadow); width: 100%; max-width: 360px; text-align: center; }
+        .brand-mark { display: flex; align-items: center; justify-content: center; gap: 10px; font-weight: 900; letter-spacing: 2px; font-size: 1.4rem; margin-bottom: 8px; }
+        .brand-mark .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--primary); }
+        .login-box p { color: var(--text-light); font-size: 0.85rem; margin-bottom: 24px; line-height: 1.4; }
+
+        /* Inputs & Buttons */
+        .input-text { width: 100%; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; font-size: 0.95rem; margin-bottom: 12px; transition: 0.2s; background: #fff; }
+        .input-text:focus { border-color: var(--primary); outline: none; box-shadow: 0 0 0 3px rgba(0,0,0,0.05); }
+        .input-text:disabled { background-color: #f9fafb; cursor: not-allowed; color: var(--text-light); }
+
+        .btn { width: 100%; padding: 12px 16px; border: none; border-radius: 10px; font-weight: 700; cursor: pointer; transition: 0.2s; font-size: 0.95rem; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; }
+        .btn-dark { background: var(--primary); color: #fff; }
+        .btn-dark:hover { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(0,0,0,0.15); }
+        .btn-light { background: #f3f4f6; color: var(--text); border: 1px solid transparent; }
+        .btn-light:hover { background: #e5e7eb; border-color: #d1d5db; }
+
+        /* Navbar */
+        .navbar { background: var(--primary); color: #fff; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 100; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+        .navbar h1 { margin: 0; font-size: 1.1rem; font-weight: 800; letter-spacing: 0.05em; display: flex; align-items: center; gap: 8px; }
+        .navbar h1 span { background:#fff; width:8px; height:8px; border-radius:50%; display:inline-block; }
+
+        /* Main Layout */
+        .container { max-width: 1200px; margin: 24px auto; padding: 0 20px; flex: 1; display:flex; flex-direction: column; gap: 16px;}
+
+        /* DASHBOARD DE PRESENÇA SLIM */
+        .presence-bar-slim { display: flex; gap: 24px; align-items: center; padding: 12px 20px; background: var(--surface); border-radius: 12px; border: 1px solid var(--border); box-shadow: 0 2px 10px rgba(0,0,0,0.02); flex-wrap: wrap; }
+        .presence-stat { display:flex; align-items:center; gap: 8px; font-size: 1.6rem; font-weight: 900; color: var(--text); line-height: 1; }
+        .presence-indicator { width: 16px; height: 16px; border-radius: 50%; display: inline-block; flex-shrink: 0;}
+        .indicator-online { background: var(--success); box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.2); animation: pulse 2s infinite; }
+        .indicator-offline { background: var(--text-light); }
+        .indicator-blocked { background: var(--error); }
+        @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.4); } 70% { box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); } 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); } }
+
+        /* HEADER ACTIONS REFINADO */
+        .header-actions { display: flex; flex-direction: column; gap: 16px; }
+
+        .search-row { display: flex; flex-direction: column; gap: 10px; width: 100%; }
+        .search-bar { position: relative; width: 100%; max-width: 600px; }
+        .search-bar input { width: 100%; padding: 14px 16px 14px 42px; border-radius: 12px; border: 1px solid var(--border); font-size: 1rem; margin: 0; box-shadow: inset 0 2px 4px rgba(0,0,0,0.02); }
+        .search-bar span { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: var(--text-light); font-size: 1.2rem; }
+
+        .filters-and-actions { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 16px; }
+
+        /* Filtros Rápidos (Pílulas) */
+        .filter-pills { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+        .filter-pill { cursor: pointer; background: var(--surface); color: var(--text-light); border: 1px solid var(--border); padding: 8px 16px; border-radius: 20px; font-size: 0.85rem; font-weight: 700; transition: 0.2s; box-shadow: 0 2px 4px rgba(0,0,0,0.02); }
+        .filter-pill:hover { background: #f9fafb; border-color: #d1d5db; transform: translateY(-1px); }
+        .filter-pill.active { background: var(--primary); color: #fff; border-color: var(--primary); box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+
+        .btn-group-header { display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; flex: 1; }
+
+        /* Data Grid & Cards */
+        .user-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+        .user-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px; box-shadow: var(--shadow); transition: 0.2s; display: flex; flex-direction: column; gap: 14px; position: relative; overflow:hidden;}
+        .user-card:hover { border-color: #d1d5db; transform: translateY(-2px); box-shadow: 0 12px 24px rgba(0,0,0,0.08); }
+
+        /* UI de Segurança - Alerta Senha */
+        .card-alert-banner { background: #fffbeb; color: #b45309; padding: 8px; font-size: 0.75rem; font-weight: 800; text-align: center; margin: -16px -16px 0 -16px; border-bottom: 1px solid #fde68a; letter-spacing: 0.03em;}
+
+        /* UI Status */
+        .card-status-bar { padding: 8px 12px; border-radius: 8px; font-size: 0.75rem; font-weight: 700; display:flex; align-items:center; gap:8px; width: 100%; flex-wrap: wrap;}
+        .status-bar-online { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
+        .status-bar-offline { background: #f3f4f6; color: #4b5563; border: 1px solid #e5e7eb; }
+        .status-bar-blocked { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+
+        .uc-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+        .uc-name { margin: 0; font-size: 1.1rem; font-weight: 800; color: var(--text); word-break: break-word; }
+
+        .badges-area { display: flex; gap: 6px; flex-wrap: wrap; }
+        .badge { padding: 4px 8px; border-radius: 6px; font-size: 0.7rem; font-weight: 800; border: 1px solid; text-transform: uppercase; letter-spacing: 0.05em; }
+
+        .b-block { background: #fef2f2; color: #dc2626; border-color: #fecaca; }
+        .b-pleno { background: #ecfdf5; color: #059669; border-color: #a7f3d0; }
+        .b-senior { background: #fdf4ff; color: #c026d3; border-color: #f5d0fe; }
+        .b-master { background: #eff6ff; color: #2563eb; border-color: #bfdbfe; }
+
+        /* BADGE DA LINHA (PÍLULA) */
+        .badge-linha {
+            background: rgba(0, 0, 0, 0.05);
+            color: #374151;
+            border: 1px solid #d1d5db;
+            padding: 2px 7px;
+            border-radius: 12px;
+            font-size: 0.68rem;
+            font-weight: 800;
+            letter-spacing: 0.04em;
+            margin-left: 4px;
+            vertical-align: middle;
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+        }
+
+        /* Offcanvas */
+        .offcanvas-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); backdrop-filter: blur(3px); z-index: 1000; opacity: 0; pointer-events: none; transition: 0.3s; }
+        .offcanvas-overlay.active { opacity: 1; pointer-events: all; }
+        .offcanvas { position: fixed; right: -420px; top: 0; bottom: 0; width: 100%; max-width: 420px; background: var(--surface); z-index: 1001; box-shadow: -10px 0 40px rgba(0,0,0,0.15); transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1); display: flex; flex-direction: column; transform: translateX(0); }
+        .offcanvas.open { transform: translateX(-100%); }
+
+        .offcanvas-header { padding: 18px 20px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; background: #fafafa; flex-shrink: 0; }
+        .offcanvas-header h2 { margin: 0; font-size: 1.15rem; font-weight: 900; }
+        .btn-close { background: none; border: none; font-size: 1.4rem; cursor: pointer; color: var(--text-light); padding: 4px; line-height: 1; border-radius: 8px; }
+        .btn-close:hover { background: #e5e7eb; color: #111; }
+
+        .offcanvas-body { padding: 20px; flex-grow: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
+        .offcanvas-footer { padding: 16px 20px; border-top: 1px solid var(--border); background: var(--surface); display: flex; gap: 10px; flex-shrink: 0; }
+
+        /* Form & Segmented Controls */
+        .form-group label.group-title { display: block; font-size: 0.8rem; font-weight: 800; color: var(--text-light); margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.05em; }
+        .form-row { display: flex; gap: 10px; }
+        .form-row .form-group { flex: 1; }
+
+        .segmented-control { display: flex; background: #f3f4f6; border-radius: 10px; padding: 4px; gap: 4px; flex-wrap: wrap; }
+        .segmented-control label { flex: 1; text-align: center; padding: 8px 4px; border-radius: 6px; cursor: pointer; font-size: 0.75rem; font-weight: 800; color: #6b7280; transition: 0.2s; margin: 0; min-width: 60px; }
+        .segmented-control input[type="radio"] { display: none; }
+        .segmented-control input[type="radio"]:checked + label { background: var(--surface); box-shadow: 0 2px 6px rgba(0,0,0,0.08); }
+
+        .seg-sys input[type="radio"][value="bloqueado"]:checked + label { color: var(--error); }
+        .seg-sys input[type="radio"][value="pleno"]:checked + label { color: #059669; }
+        .seg-sys input[type="radio"][value="senior"]:checked + label { color: #c026d3; }
+        .seg-sys input[type="radio"][value="master"]:checked + label { color: var(--info); }
+
+        .module-list { display: flex; flex-direction: column; gap: 12px; }
+        .module-item { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 2px 6px rgba(0,0,0,0.02); }
+        .module-item-header { display: flex; align-items: center; justify-content: space-between; }
+        .module-item-info strong { font-size: 0.95rem; display: block; color: var(--text); margin-bottom: 2px; }
+        .module-item-info span { font-size: 0.72rem; color: var(--text-light); font-weight: 600; }
+        .module-actions { display: flex; gap: 6px; align-items: center; }
+        .btn-icon { background: #f9fafb; border: 1px solid var(--border); font-size: 0.85rem; cursor: pointer; padding: 6px 10px; border-radius: 8px; transition: 0.2s; font-weight: 700; }
+        .btn-icon:hover { background: #e5e7eb; transform: translateY(-1px); }
+
+        .subline-tag { background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 8px; padding: 6px 10px; font-size: 0.78rem; font-weight: 700; display: flex; align-items: center; justify-content: space-between; }
+
+        .divider { height: 1px; background: var(--border); margin: 4px 0; width: 100%; }
+
+        .toast { position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%) translateY(100px); background: var(--primary); color: #fff; padding: 12px 24px; border-radius: 30px; font-weight: 700; font-size: 0.85rem; transition: 0.4s cubic-bezier(0.4, 0, 0.2, 1); opacity: 0; z-index: 2000; box-shadow: 0 10px 25px rgba(0,0,0,0.2); pointer-events: none; text-align: center; }
+        .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+
+        @media(max-width: 768px) {
+            .navbar { padding: 14px 16px; }
+            .filters-and-actions { flex-direction: column; align-items: stretch; }
+            .btn-group-header { justify-content: flex-start; }
+            .offcanvas { right: -100%; max-width: 100%; }
+            .search-bar { max-width: 100%; }
+        }
+
+        /* =========================================================
+           IAM CENTER — CORREÇÃO VISUAL V1
+           Não altera a lógica Firebase nem as permissões
+           ========================================================= */
+
+        :root {
+            --content-max: 1200px;
+            --radius-large: 18px;
+            --radius-medium: 14px;
+            --shadow-card: 0 10px 30px rgba(15, 23, 42, 0.06);
+            --shadow-panel: -16px 0 50px rgba(15, 23, 42, 0.18);
+        }
+
+        html,
+        body {
+            width: 100%;
+            max-width: 100%;
+            overflow-x: hidden;
+        }
+
+        body {
+            background:
+                radial-gradient(circle at top left, rgba(255,255,255,.96) 0, rgba(255,255,255,.35) 32%, transparent 58%),
+                var(--bg);
+        }
+
+        button,
+        input,
+        select,
+        textarea {
+            font: inherit;
+        }
+
+        button { touch-action: manipulation; }
+
+        .btn {
+            min-height: 44px;
+            line-height: 1.2;
+        }
+
+        #login-screen {
+            z-index: 15000;
+            background: radial-gradient(circle at top, #ffffff 0, #f4f5f7 55%, #eef0f3 100%);
+        }
+
+        .login-box {
+            max-width: 390px;
+            padding: 36px 30px;
+            border: 1px solid rgba(229,231,235,.9);
+            border-radius: 24px;
+            box-shadow: 0 30px 80px rgba(15,23,42,.13), 0 8px 24px rgba(15,23,42,.05);
+        }
+
+        .login-box .input-text { min-height: 52px; }
+        .login-box .btn { min-height: 50px; }
+        .toast { z-index: 16000; }
+
+        .update-toast {
+            position: fixed;
+            top: 18px;
+            left: 50%;
+            z-index: 12000;
+            width: min(calc(100% - 32px), 480px);
+            padding: 15px 16px;
+            display: none;
+            align-items: center;
+            gap: 14px;
+            color: #fff;
+            background: rgba(5,5,5,.96);
+            border: 1px solid rgba(255,255,255,.12);
+            border-radius: 18px;
+            box-shadow: 0 24px 60px rgba(0,0,0,.32);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            opacity: 0;
+            transform: translate(-50%, -140%);
+            transition: transform .35s cubic-bezier(.4,0,.2,1), opacity .25s ease;
+        }
+
+        .update-toast.show {
+            opacity: 1;
+            transform: translate(-50%, 0);
+        }
+
+        .update-toast .btn {
+            width: auto !important;
+            min-height: 38px;
+            flex: 0 0 auto;
+        }
+
+        .install-banner {
+            position: fixed;
+            left: 50%;
+            bottom: 22px;
+            z-index: 12000;
+            width: min(calc(100% - 32px), 480px);
+            padding: 15px;
+            display: none;
+            align-items: center;
+            gap: 14px;
+            background: #fff;
+            border: 1px solid var(--border);
+            border-radius: 18px;
+            box-shadow: 0 24px 60px rgba(15,23,42,.18), 0 8px 20px rgba(15,23,42,.08);
+            transform: translateX(-50%);
+        }
+
+        .install-banner > div:nth-child(2) { min-width: 0; }
+        .install-banner > div:last-child { flex: 0 0 auto; }
+        .install-banner .btn {
+            width: auto !important;
+            min-height: 34px;
+            white-space: nowrap;
+        }
+
+        .navbar {
+            min-height: 64px;
+            padding: 12px 24px;
+        }
+
+        .navbar h1 {
+            min-width: 0;
+            font-size: 1.05rem;
+            letter-spacing: .08em;
+        }
+
+        .navbar > .btn { flex: 0 0 auto; }
+
+        .container {
+            width: min(100%, var(--content-max));
+            margin: 20px auto 42px;
+            padding: 0 20px;
+            gap: 18px;
+        }
+
+        .presence-bar-slim {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 10px;
+            padding: 10px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-large);
+            box-shadow: var(--shadow-card);
+        }
+
+        .presence-stat {
+            min-width: 0;
+            min-height: 72px;
+            padding: 12px 14px;
+            display: grid;
+            grid-template-columns: auto minmax(0, 1fr);
+            grid-template-rows: auto auto;
+            column-gap: 11px;
+            row-gap: 1px;
+            align-items: center;
+            border: 1px solid transparent;
+            border-radius: 13px;
+            line-height: 1;
+        }
+
+        .presence-stat .presence-indicator {
+            grid-column: 1;
+            grid-row: 1 / 3;
+            align-self: center;
+        }
+
+        .presence-stat strong {
+            grid-column: 2;
+            grid-row: 1;
+            min-width: 0;
+            font-size: 1.5rem;
+            line-height: 1;
+            font-weight: 900;
+        }
+
+        .presence-label {
+            grid-column: 2;
+            grid-row: 2;
+            min-width: 0;
+            overflow: hidden;
+            color: var(--text-light);
+            font-size: .72rem;
+            line-height: 1.15;
+            font-weight: 750;
+            letter-spacing: .03em;
+            white-space: nowrap;
+            text-overflow: ellipsis;
+        }
+
+        .presence-stat-online {
+            color: #065f46;
+            background: #ecfdf5;
+            border-color: #d1fae5;
+        }
+
+        .presence-stat-offline {
+            color: #4b5563;
+            background: #f8fafc;
+            border-color: #e5e7eb;
+        }
+
+        .presence-stat-blocked {
+            color: #991b1b;
+            background: #fef2f2;
+            border-color: #fee2e2;
+        }
+
+        .header-actions {
+            gap: 14px;
+            padding: 16px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-large);
+            box-shadow: var(--shadow-card);
+        }
+
+        .search-row,
+        .search-bar {
+            width: 100%;
+            max-width: none;
+        }
+
+        .search-bar input {
+            min-height: 50px;
+            border-radius: 14px;
+        }
+
+        .filters-and-actions { align-items: center; }
+        .filter-pills { min-width: 0; }
+        .filter-pill { min-height: 38px; }
+        .btn-group-header {
+            flex: 0 1 auto;
+            align-items: center;
+        }
+
+        .user-grid {
+            grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr));
+            gap: 16px;
+        }
+
+        .user-card {
+            min-width: 0;
+            padding: 18px;
+            gap: 13px;
+            border-radius: var(--radius-large);
+            box-shadow: var(--shadow-card);
+        }
+
+        .user-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 18px 36px rgba(15,23,42,.09);
+        }
+
+        .uc-header {
+            min-width: 0;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+
+        .uc-header > div:first-child {
+            min-width: 0;
+            flex: 1 1 150px;
+        }
+
+        .uc-header > div:last-child {
+            flex: 0 0 auto;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .uc-name { line-height: 1.25; }
+
+        .card-status-bar {
+            min-height: 40px;
+            line-height: 1.35;
+        }
+
+        .badges-area { min-width: 0; }
+
+        .badge,
+        .badge-linha {
+            max-width: 100%;
+            white-space: normal;
+            overflow-wrap: anywhere;
+            line-height: 1.25;
+        }
+
+        .empty-state-iam {
+            grid-column: 1 / -1;
+            padding: 42px 20px;
+            text-align: center;
+            color: var(--text-light);
+            background: var(--surface);
+            border: 1px dashed #cbd5e1;
+            border-radius: var(--radius-large);
+            box-shadow: var(--shadow-card);
+        }
+
+        .empty-state-iam strong {
+            display: block;
+            margin-bottom: 6px;
+            color: var(--text);
+            font-size: 1rem;
+        }
+
+        .offcanvas {
+            top: 0;
+            right: 0;
+            bottom: 0;
+            width: min(100%, 430px);
+            max-width: none;
+            transform: translateX(100%);
+            box-shadow: var(--shadow-panel);
+            transition: transform .3s cubic-bezier(.4,0,.2,1);
+        }
+
+        .offcanvas.open { transform: translateX(0); }
+
+        .offcanvas-header {
+            min-height: 66px;
+            padding: 16px 20px;
+        }
+
+        .offcanvas-header h2 {
+            min-width: 0;
+            line-height: 1.25;
+        }
+
+        .offcanvas-body {
+            padding: 20px;
+            overscroll-behavior: contain;
+        }
+
+        .offcanvas-footer {
+            padding: 14px 20px;
+            box-shadow: 0 -8px 24px rgba(15,23,42,.04);
+        }
+
+        #painel-backup .form-group {
+            padding: 16px;
+            background: #fff;
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            box-shadow: 0 5px 18px rgba(15,23,42,.04);
+        }
+
+        #painel-backup .form-group p { line-height: 1.55; }
+
+        #painel-backup .btn {
+            min-height: 48px;
+            line-height: 1.35;
+            white-space: normal;
+        }
+
+        .form-row,
+        .form-row .form-group { min-width: 0; }
+
+        .segmented-control {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 4px;
+        }
+
+        .segmented-control label {
+            min-width: 0;
+            padding: 9px 4px;
+            line-height: 1.2;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .module-item {
+            min-width: 0;
+            border-radius: 14px;
+        }
+
+        .module-item-header {
+            min-width: 0;
+            gap: 12px;
+        }
+
+        .module-item-info {
+            min-width: 0;
+            flex: 1;
+        }
+
+        .module-item-info strong,
+        .module-item-info span { overflow-wrap: anywhere; }
+        .module-actions { flex: 0 0 auto; }
+
+        .subline-tag {
+            min-width: 0;
+            gap: 10px;
+            line-height: 1.35;
+        }
+
+        .subline-tag > span {
+            min-width: 0;
+            overflow-wrap: anywhere;
+        }
+
+        .subline-tag .btn-icon { flex: 0 0 auto; }
+
+        @media (max-width: 768px) {
+            .navbar {
+                min-height: 60px;
+                padding: 10px 14px;
+            }
+
+            .navbar h1 {
+                max-width: calc(100vw - 112px);
+                font-size: .92rem;
+                letter-spacing: .04em;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            .navbar > .btn {
+                min-height: 38px;
+                padding: 8px 10px !important;
+            }
+
+            .container {
+                margin-top: 14px;
+                padding: 0 12px 28px;
+                gap: 14px;
+            }
+
+            .presence-bar-slim {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+                gap: 7px;
+                padding: 8px;
+                border-radius: 15px;
+            }
+
+            .presence-stat {
+                min-height: 66px;
+                padding: 10px 8px;
+                column-gap: 7px;
+            }
+
+            .presence-stat strong { font-size: 1.25rem; }
+            .presence-indicator { width: 12px; height: 12px; }
+
+            .presence-label {
+                font-size: .63rem;
+                letter-spacing: 0;
+            }
+
+            .header-actions {
+                padding: 12px;
+                border-radius: 15px;
+            }
+
+            .filters-and-actions {
+                flex-direction: column;
+                align-items: stretch;
+                gap: 12px;
+            }
+
+            .filter-pills {
+                width: 100%;
+                flex-wrap: nowrap;
+                overflow-x: auto;
+                padding: 1px 1px 5px;
+                scrollbar-width: none;
+            }
+
+            .filter-pills::-webkit-scrollbar { display: none; }
+            .filter-pill { flex: 0 0 auto; }
+
+            .btn-group-header {
+                width: 100%;
+                display: grid;
+                grid-template-columns: 1fr;
+                gap: 8px;
+            }
+
+            .btn-group-header .btn {
+                width: 100% !important;
+                justify-content: flex-start;
+                white-space: normal;
+                text-align: left;
+            }
+
+            .user-grid { grid-template-columns: minmax(0, 1fr); }
+
+            .user-card {
+                padding: 15px;
+                border-radius: 16px;
+            }
+
+            .uc-header { align-items: flex-start; }
+            .uc-header > div:first-child { flex-basis: 100%; }
+            .uc-header > div:last-child { width: 100%; }
+
+            .uc-header > div:last-child .btn {
+                width: auto !important;
+                flex: 1 1 0;
+            }
+
+            .btn { white-space: normal; }
+            .offcanvas { width: 100%; right: 0; }
+            .offcanvas-header { padding: 15px 16px; }
+            .offcanvas-body { padding: 16px; }
+
+            .offcanvas-footer {
+                padding: 12px 16px;
+                flex-direction: column-reverse;
+            }
+
+            .offcanvas-footer .btn {
+                width: 100% !important;
+                flex: none !important;
+            }
+
+            .form-row {
+                flex-direction: column;
+                gap: 0;
+            }
+
+            .segmented-control {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+
+            .module-item-header {
+                flex-wrap: wrap;
+                align-items: flex-start;
+            }
+
+            .module-actions { margin-left: auto; }
+
+            .install-banner {
+                bottom: 14px;
+                align-items: flex-start;
+            }
+
+            .install-banner > div:last-child {
+                align-self: stretch;
+                justify-content: center;
+            }
+
+            .update-toast { top: 12px; }
+        }
+
+        @media (max-width: 380px) {
+            .presence-bar-slim { grid-template-columns: 1fr; }
+            .presence-stat { min-height: 58px; }
+            .presence-label { font-size: .7rem; }
+            .navbar h1 { font-size: .85rem; }
+        }
+
+
+        /* =========================================================
+           IAM CENTER — CARDS DE TÉCNICOS V2
+           Organização visual, estado, sessão, acessos e ações
+           ========================================================= */
+
+        .user-grid {
+            grid-template-columns: repeat(auto-fill, minmax(min(100%, 355px), 1fr));
+            gap: 18px;
+            align-items: start;
+        }
+
+        .user-card {
+            --card-accent: #94a3b8;
+            min-width: 0;
+            padding: 0;
+            gap: 0;
+            overflow: hidden;
+            position: relative;
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 20px;
+            box-shadow: 0 10px 30px rgba(15, 23, 42, 0.06);
+            transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
+        }
+
+        .user-card::before {
+            content: '';
+            position: absolute;
+            inset: 0 auto 0 0;
+            width: 5px;
+            background: var(--card-accent);
+            z-index: 2;
+        }
+
+        .user-card.is-online { --card-accent: var(--success); }
+        .user-card.is-offline { --card-accent: #94a3b8; }
+        .user-card.is-blocked { --card-accent: var(--error); }
+
+        .user-card:hover {
+            transform: translateY(-3px);
+            border-color: #cbd5e1;
+            box-shadow: 0 18px 42px rgba(15, 23, 42, 0.10);
+        }
+
+        .user-card-header {
+            min-width: 0;
+            padding: 18px 18px 14px 21px;
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .user-identity {
+            min-width: 0;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            flex: 1 1 auto;
+        }
+
+        .user-avatar {
+            position: relative;
+            width: 48px;
+            height: 48px;
+            flex: 0 0 48px;
+            display: grid;
+            place-items: center;
+            border-radius: 15px;
+            color: #334155;
+            background: #f1f5f9;
+            border: 1px solid #e2e8f0;
+            font-size: .88rem;
+            font-weight: 900;
+            letter-spacing: .04em;
+        }
+
+        .user-avatar.is-online {
+            color: #047857;
+            background: #ecfdf5;
+            border-color: #a7f3d0;
+        }
+
+        .user-avatar.is-blocked {
+            color: #b91c1c;
+            background: #fef2f2;
+            border-color: #fecaca;
+        }
+
+        .avatar-status-dot {
+            position: absolute;
+            right: -2px;
+            bottom: -2px;
+            width: 13px;
+            height: 13px;
+            border: 3px solid #ffffff;
+            border-radius: 999px;
+            background: #94a3b8;
+        }
+
+        .user-avatar.is-online .avatar-status-dot { background: var(--success); }
+        .user-avatar.is-blocked .avatar-status-dot { background: var(--error); }
+
+        .user-identity-copy {
+            min-width: 0;
+            padding-top: 2px;
+        }
+
+        .user-identity-copy .uc-name {
+            margin: 0;
+            color: var(--text);
+            font-size: 1.05rem;
+            font-weight: 900;
+            line-height: 1.25;
+            overflow-wrap: anywhere;
+        }
+
+        .user-subtitle {
+            margin-top: 5px;
+            color: var(--text-light);
+            font-size: .73rem;
+            font-weight: 700;
+            line-height: 1.25;
+        }
+
+        .user-state-pill {
+            flex: 0 0 auto;
+            min-height: 28px;
+            padding: 6px 9px;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            border: 1px solid #e2e8f0;
+            border-radius: 999px;
+            color: #475569;
+            background: #f8fafc;
+            font-size: .66rem;
+            font-weight: 900;
+            line-height: 1;
+            letter-spacing: .045em;
+            text-transform: uppercase;
+            white-space: nowrap;
+        }
+
+        .user-state-pill::before {
+            content: '';
+            width: 7px;
+            height: 7px;
+            border-radius: 999px;
+            background: #94a3b8;
+        }
+
+        .user-state-pill.is-online {
+            color: #047857;
+            background: #ecfdf5;
+            border-color: #a7f3d0;
+        }
+
+        .user-state-pill.is-online::before { background: var(--success); }
+
+        .user-state-pill.is-blocked {
+            color: #b91c1c;
+            background: #fef2f2;
+            border-color: #fecaca;
+        }
+
+        .user-state-pill.is-blocked::before { background: var(--error); }
+
+        .user-credential-alert {
+            margin: 0 18px 13px 21px;
+            padding: 10px 11px;
+            display: flex;
+            align-items: flex-start;
+            gap: 9px;
+            color: #92400e;
+            background: #fffbeb;
+            border: 1px solid #fde68a;
+            border-radius: 12px;
+        }
+
+        .user-credential-alert > span:first-child {
+            flex: 0 0 auto;
+            line-height: 1.2;
+        }
+
+        .user-credential-alert-copy {
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+
+        .user-credential-alert-copy strong {
+            font-size: .76rem;
+            font-weight: 900;
+            line-height: 1.25;
+        }
+
+        .user-credential-alert-copy span {
+            font-size: .69rem;
+            font-weight: 650;
+            line-height: 1.35;
+        }
+
+        .user-session-panel {
+            min-width: 0;
+            margin: 0 18px 0 21px;
+            padding: 12px;
+            display: grid;
+            grid-template-columns: 32px minmax(0, 1fr);
+            gap: 10px;
+            align-items: center;
+            border: 1px solid #e2e8f0;
+            border-radius: 14px;
+            background: #f8fafc;
+        }
+
+        .user-session-panel.is-online {
+            background: #f0fdf4;
+            border-color: #bbf7d0;
+        }
+
+        .user-session-panel.is-blocked {
+            background: #fef2f2;
+            border-color: #fecaca;
+        }
+
+        .session-icon {
+            width: 32px;
+            height: 32px;
+            display: grid;
+            place-items: center;
+            border-radius: 10px;
+            color: #64748b;
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            font-size: .9rem;
+        }
+
+        .user-session-panel.is-online .session-icon {
+            color: #047857;
+            border-color: #bbf7d0;
+        }
+
+        .user-session-panel.is-blocked .session-icon {
+            color: #b91c1c;
+            border-color: #fecaca;
+        }
+
+        .session-copy {
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .session-title {
+            min-width: 0;
+            color: #1e293b;
+            font-size: .79rem;
+            font-weight: 900;
+            line-height: 1.25;
+            overflow-wrap: anywhere;
+        }
+
+        .session-meta {
+            min-width: 0;
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 5px;
+            color: #64748b;
+            font-size: .69rem;
+            font-weight: 700;
+            line-height: 1.35;
+        }
+
+        .session-meta .badge-linha {
+            margin: 0;
+            padding: 2px 6px;
+            font-size: .62rem;
+            background: rgba(255, 255, 255, .72);
+        }
+
+        .user-access-section {
+            min-width: 0;
+            padding: 16px 18px 18px 21px;
+        }
+
+        .user-section-heading {
+            min-width: 0;
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .user-section-heading strong {
+            color: #334155;
+            font-size: .72rem;
+            font-weight: 900;
+            letter-spacing: .08em;
+            text-transform: uppercase;
+        }
+
+        .access-count {
+            flex: 0 0 auto;
+            padding: 3px 7px;
+            color: #64748b;
+            background: #f1f5f9;
+            border-radius: 999px;
+            font-size: .64rem;
+            font-weight: 850;
+        }
+
+        .access-grid {
+            min-width: 0;
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 7px;
+        }
+
+        .access-chip {
+            min-width: 0;
+            min-height: 42px;
+            padding: 8px 9px;
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            gap: 7px;
+            align-items: center;
+            border: 1px solid #e2e8f0;
+            border-radius: 11px;
+            background: #f8fafc;
+        }
+
+        .access-chip-name {
+            min-width: 0;
+            color: #334155;
+            font-size: .7rem;
+            font-weight: 800;
+            line-height: 1.25;
+            overflow-wrap: anywhere;
+        }
+
+        .access-chip-level {
+            flex: 0 0 auto;
+            padding: 3px 5px;
+            border-radius: 6px;
+            font-size: .56rem;
+            font-weight: 950;
+            line-height: 1;
+            letter-spacing: .04em;
+            text-transform: uppercase;
+        }
+
+        .access-pleno {
+            background: #f0fdf4;
+            border-color: #bbf7d0;
+        }
+
+        .access-pleno .access-chip-level {
+            color: #047857;
+            background: #dcfce7;
+        }
+
+        .access-senior {
+            background: #fdf4ff;
+            border-color: #f5d0fe;
+        }
+
+        .access-senior .access-chip-level {
+            color: #a21caf;
+            background: #fae8ff;
+        }
+
+        .access-master {
+            background: #eff6ff;
+            border-color: #bfdbfe;
+        }
+
+        .access-master .access-chip-level {
+            color: #1d4ed8;
+            background: #dbeafe;
+        }
+
+        .access-empty {
+            min-height: 44px;
+            padding: 10px 12px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: #991b1b;
+            background: #fef2f2;
+            border: 1px dashed #fca5a5;
+            border-radius: 11px;
+            font-size: .72rem;
+            font-weight: 800;
+        }
+
+        .access-more {
+            margin-top: 8px;
+        }
+
+        .access-more summary {
+            width: 100%;
+            padding: 8px 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            color: #475569;
+            background: #f8fafc;
+            border: 1px dashed #cbd5e1;
+            border-radius: 10px;
+            cursor: pointer;
+            list-style: none;
+            font-size: .68rem;
+            font-weight: 850;
+            user-select: none;
+        }
+
+        .access-more summary::-webkit-details-marker { display: none; }
+        .access-more[open] summary { margin-bottom: 8px; }
+        .access-more .access-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+        .user-card-actions {
+            min-width: 0;
+            padding: 12px 18px 14px 21px;
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            gap: 8px;
+            background: #f8fafc;
+            border-top: 1px solid #e2e8f0;
+        }
+
+        .user-card-actions.single-action {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .user-action-btn {
+            min-width: 0;
+            min-height: 40px;
+            padding: 9px 12px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 7px;
+            border: 1px solid #dbe2ea;
+            border-radius: 11px;
+            cursor: pointer;
+            font-size: .74rem;
+            font-weight: 850;
+            line-height: 1.2;
+            transition: background .18s ease, border-color .18s ease, transform .18s ease;
+        }
+
+        .user-action-btn:hover { transform: translateY(-1px); }
+
+        .user-action-edit {
+            color: #111827;
+            background: #ffffff;
+        }
+
+        .user-action-edit:hover {
+            background: #f1f5f9;
+            border-color: #cbd5e1;
+        }
+
+        .user-action-kick {
+            color: #b91c1c;
+            background: #fff7f7;
+            border-color: #fecaca;
+            white-space: nowrap;
+        }
+
+        .user-action-kick:hover {
+            background: #fef2f2;
+            border-color: #fca5a5;
+        }
+
+        @media (max-width: 768px) {
+            .user-grid {
+                grid-template-columns: minmax(0, 1fr);
+                gap: 14px;
+            }
+
+            .user-card-header {
+                padding: 16px 14px 13px 18px;
+                gap: 9px;
+            }
+
+            .user-avatar {
+                width: 44px;
+                height: 44px;
+                flex-basis: 44px;
+                border-radius: 13px;
+            }
+
+            .user-state-pill {
+                padding: 6px 8px;
+                font-size: .6rem;
+            }
+
+            .user-credential-alert,
+            .user-session-panel {
+                margin-left: 18px;
+                margin-right: 14px;
+            }
+
+            .user-access-section {
+                padding: 15px 14px 16px 18px;
+            }
+
+            .user-card-actions {
+                padding: 11px 14px 13px 18px;
+            }
+        }
+
+        @media (max-width: 390px) {
+            .user-card-header {
+                flex-wrap: wrap;
+            }
+
+            .user-state-pill {
+                margin-left: 56px;
+            }
+
+            .access-grid,
+            .access-more .access-grid {
+                grid-template-columns: minmax(0, 1fr);
+            }
+
+            .user-card-actions {
+                grid-template-columns: minmax(0, 1fr);
+            }
+
+            .user-action-kick {
+                white-space: normal;
+            }
+        }
+
+
+        /* =========================================================
+           IAM CENTER — REDESIGN V3
+           Camada visual incremental. Mantém lógica e integrações.
+           ========================================================= */
+        :root {
+            --iam-ink: #0b0d10;
+            --iam-muted: #667085;
+            --iam-soft: #f7f8fa;
+            --iam-line: #e6e9ee;
+            --iam-green: #12b76a;
+            --iam-red: #ef4444;
+        }
+
+        .navbar {
+            background: rgba(8, 9, 11, .98);
+            min-height: 72px;
+            padding: 11px max(18px, calc((100vw - var(--content-max)) / 2 + 20px));
+            box-shadow: 0 8px 28px rgba(0,0,0,.16);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+        }
+
+        .navbar-brand {
+            min-width: 0;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .navbar-brand-mark {
+            width: 38px;
+            height: 38px;
+            flex: 0 0 38px;
+            display: grid;
+            place-items: center;
+            border-radius: 12px;
+            background: #fff;
+            color: #050505;
+            font-size: .82rem;
+            font-weight: 950;
+            letter-spacing: -.04em;
+        }
+
+        .navbar-brand-copy { min-width: 0; }
+        .navbar-brand-copy h1 {
+            margin: 0;
+            font-size: 1rem;
+            letter-spacing: .08em;
+            line-height: 1.1;
+        }
+        .navbar-brand-copy p {
+            margin: 4px 0 0;
+            color: rgba(255,255,255,.58);
+            font-size: .68rem;
+            font-weight: 650;
+            line-height: 1.1;
+            letter-spacing: .025em;
+        }
+
+        .navbar .nav-exit {
+            width: auto;
+            min-height: 38px;
+            padding: 8px 12px;
+            border: 1px solid rgba(255,255,255,.13);
+            background: rgba(255,255,255,.08);
+            color: #fff;
+        }
+
+        .navbar .nav-exit:hover {
+            background: rgba(255,255,255,.14);
+            border-color: rgba(255,255,255,.2);
+        }
+
+        .container {
+            margin-top: 22px;
+            gap: 20px;
+        }
+
+        .dashboard-eyebrow,
+        .users-heading {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .dashboard-eyebrow {
+            margin-bottom: -10px;
+            padding: 0 2px;
+        }
+
+        .dashboard-eyebrow strong,
+        .users-heading strong {
+            color: #344054;
+            font-size: .72rem;
+            font-weight: 900;
+            letter-spacing: .1em;
+            text-transform: uppercase;
+        }
+
+        .users-heading span {
+            color: #667085;
+            font-size: .72rem;
+            font-weight: 750;
+        }
+
+        .presence-bar-slim {
+            padding: 0;
+            gap: 12px;
+            background: transparent;
+            border: 0;
+            box-shadow: none;
+        }
+
+        .presence-stat {
+            min-height: 86px;
+            padding: 16px 18px;
+            column-gap: 12px;
+            background: #fff;
+            border: 1px solid var(--iam-line);
+            border-radius: 17px;
+            box-shadow: 0 8px 24px rgba(16,24,40,.045);
+        }
+
+        .presence-stat-online,
+        .presence-stat-offline,
+        .presence-stat-blocked {
+            background: #fff;
+        }
+
+        .presence-stat strong {
+            color: #101828;
+            font-size: 1.65rem;
+        }
+
+        .presence-label {
+            color: #667085;
+            font-size: .7rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: .055em;
+        }
+
+        .presence-indicator {
+            width: 12px;
+            height: 12px;
+        }
+
+        .header-actions {
+            padding: 14px;
+            gap: 12px;
+            border-radius: 18px;
+            border-color: var(--iam-line);
+            box-shadow: 0 8px 26px rgba(16,24,40,.045);
+        }
+
+        .search-bar input {
+            min-height: 48px;
+            padding-left: 44px;
+            border-color: #e4e7ec;
+            background: #fafbfc;
+            box-shadow: none;
+        }
+
+        .search-bar input:focus {
+            background: #fff;
+            border-color: #98a2b3;
+            box-shadow: 0 0 0 3px rgba(16,24,40,.05);
+        }
+
+        .filter-pill {
+            min-height: 36px;
+            padding: 7px 13px;
+            background: #f8fafc;
+            border-color: #e4e7ec;
+            box-shadow: none;
+        }
+
+        .filter-pill.active {
+            background: #101214;
+            border-color: #101214;
+            box-shadow: none;
+        }
+
+        .btn-group-header .btn {
+            min-height: 40px;
+            border-radius: 11px;
+            font-size: .8rem;
+        }
+
+        .btn-group-header .btn-dark {
+            box-shadow: 0 6px 16px rgba(0,0,0,.12);
+        }
+
+        .user-grid {
+            gap: 16px;
+        }
+
+        .user-card {
+            border-radius: 18px;
+            border-color: #e4e7ec;
+            box-shadow: 0 8px 24px rgba(16,24,40,.045);
+        }
+
+        .user-card::before { width: 4px; }
+
+        .user-card-header {
+            padding: 17px 17px 13px 20px;
+        }
+
+        .user-avatar {
+            width: 44px;
+            height: 44px;
+            flex-basis: 44px;
+            border-radius: 13px;
+            font-size: .82rem;
+        }
+
+        .user-identity-copy .uc-name {
+            font-size: 1rem;
+        }
+
+        .user-subtitle {
+            margin-top: 4px;
+            font-size: .69rem;
+        }
+
+        .user-state-pill {
+            min-height: 26px;
+            padding: 5px 8px;
+            font-size: .6rem;
+        }
+
+        .user-session-panel {
+            margin: 0 17px 0 20px;
+            padding: 10px 11px;
+            grid-template-columns: 30px minmax(0,1fr);
+            border-radius: 12px;
+        }
+
+        .session-icon {
+            width: 30px;
+            height: 30px;
+            border-radius: 9px;
+        }
+
+        .session-title { font-size: .76rem; }
+        .session-meta { font-size: .66rem; }
+
+        .user-credential-alert {
+            margin: 0 17px 11px 20px;
+            padding: 9px 10px;
+            border-radius: 11px;
+        }
+
+        .user-access-section {
+            padding: 14px 17px 16px 20px;
+        }
+
+        .user-section-heading { margin-bottom: 9px; }
+        .user-section-heading strong { font-size: .68rem; }
+
+        .access-grid { gap: 6px; }
+        .access-chip {
+            min-height: 39px;
+            padding: 7px 8px;
+            border-radius: 10px;
+        }
+
+        .access-chip-name { font-size: .67rem; }
+        .access-chip-level { font-size: .53rem; }
+
+        .user-card-actions {
+            padding: 10px 17px 12px 20px;
+            background: #fbfcfd;
+        }
+
+        .user-action-btn {
+            min-height: 38px;
+            border-radius: 10px;
+            font-size: .71rem;
+        }
+
+        .offcanvas-overlay {
+            background: rgba(11,13,16,.46);
+            backdrop-filter: blur(5px);
+            -webkit-backdrop-filter: blur(5px);
+        }
+
+        .offcanvas {
+            width: min(100%, 455px);
+            border-left: 1px solid rgba(228,231,236,.8);
+        }
+
+        .offcanvas-header {
+            min-height: 72px;
+            padding: 17px 20px;
+            background: rgba(255,255,255,.96);
+        }
+
+        .offcanvas-header h2 { font-size: 1.08rem; }
+
+        .offcanvas-body {
+            background: #f8f9fb;
+            gap: 14px;
+        }
+
+        .offcanvas-body > .form-group,
+        #view-modulos-form > .form-group,
+        #painel-sublinhas .form-group {
+            padding: 14px;
+            background: #fff;
+            border: 1px solid #e4e7ec;
+            border-radius: 14px;
+        }
+
+        #painel-edicao #projetos-container > div {
+            background: #fff !important;
+            border-color: #e4e7ec !important;
+            box-shadow: 0 4px 14px rgba(16,24,40,.03);
+        }
+
+        .segmented-control {
+            background: #f2f4f7;
+            border: 1px solid #eaecf0;
+        }
+
+        .module-item {
+            border-color: #e4e7ec;
+            box-shadow: none;
+        }
+
+        .login-box {
+            position: relative;
+            overflow: hidden;
+        }
+
+        .login-box::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 5px;
+            background: #050505;
+        }
+
+        .login-symbol {
+            width: 54px;
+            height: 54px;
+            margin: 0 auto 16px;
+            display: grid;
+            place-items: center;
+            border-radius: 17px;
+            background: #050505;
+            color: #fff;
+            font-size: 1rem;
+            font-weight: 950;
+            letter-spacing: -.04em;
+            box-shadow: 0 12px 28px rgba(0,0,0,.16);
+        }
+
+        @media (max-width: 768px) {
+            .navbar {
+                min-height: 66px;
+                padding: 9px 12px;
+            }
+
+            .navbar-brand { gap: 9px; }
+            .navbar-brand-mark {
+                width: 34px;
+                height: 34px;
+                flex-basis: 34px;
+                border-radius: 10px;
+            }
+
+            .navbar-brand-copy h1 { font-size: .86rem; }
+            .navbar-brand-copy p { display: none; }
+
+            .navbar .nav-exit {
+                min-height: 36px;
+                padding: 7px 9px !important;
+                font-size: .72rem !important;
+            }
+
+            .container {
+                margin-top: 14px;
+                gap: 14px;
+            }
+
+            .dashboard-eyebrow { display: none; }
+
+            .presence-bar-slim {
+                gap: 7px;
+            }
+
+            .presence-stat {
+                min-height: 68px;
+                padding: 10px 8px;
+                column-gap: 7px;
+                border-radius: 14px;
+            }
+
+            .presence-stat strong { font-size: 1.28rem; }
+            .presence-label {
+                font-size: .58rem;
+                letter-spacing: .01em;
+            }
+
+            .header-actions { padding: 11px; }
+
+            .btn-group-header {
+                grid-template-columns: repeat(2, minmax(0,1fr));
+            }
+
+            .btn-group-header .btn {
+                min-height: 42px;
+                justify-content: center;
+                text-align: center;
+                padding: 9px 8px;
+            }
+
+            .btn-group-header .btn:last-child {
+                grid-column: 1 / -1;
+            }
+
+            .users-heading { padding: 0 2px; }
+
+            .user-card-header {
+                padding: 15px 13px 12px 17px;
+            }
+
+            .user-session-panel,
+            .user-credential-alert {
+                margin-left: 17px;
+                margin-right: 13px;
+            }
+
+            .user-access-section {
+                padding-left: 17px;
+                padding-right: 13px;
+            }
+
+            .user-card-actions {
+                padding-left: 17px;
+                padding-right: 13px;
+            }
+
+            .offcanvas-body { background: #f8f9fb; }
+        }
+
+        @media (max-width: 380px) {
+            .presence-bar-slim {
+                grid-template-columns: repeat(3, minmax(0,1fr));
+            }
+
+            .presence-stat {
+                min-height: 64px;
+                grid-template-columns: 1fr;
+                grid-template-rows: auto auto;
+                text-align: center;
+                justify-items: center;
+                row-gap: 4px;
+            }
+
+            .presence-stat .presence-indicator { display: none; }
+            .presence-stat strong {
+                grid-column: 1;
+                grid-row: 1;
+            }
+            .presence-label {
+                grid-column: 1;
+                grid-row: 2;
+            }
+
+            .btn-group-header {
+                grid-template-columns: 1fr;
+            }
+
+            .btn-group-header .btn:last-child { grid-column: auto; }
+        }
+
+    </style>
+</head>
+<body>
+
+<div id="update-toast" class="update-toast">
+    <div style="flex:1;">
+        <div style="font-weight:900; font-size:0.95rem; margin-bottom:4px; display:flex; align-items:center; gap:6px;">
+            <span style="font-size:1.2rem;">🔄</span> NOVA ATUALIZAÇÃO
+        </div>
+        <div style="font-size:0.8rem; color:rgba(255,255,255,0.8); line-height:1.3;">O Portal IAM foi atualizado.</div>
+    </div>
+    <button class="btn btn-light" style="padding:8px 16px;" onclick="applyUpdate()">RECARREGAR</button>
+</div>
+
+<div id="install-banner" class="install-banner">
+    <div style="font-size: 1.8rem;">⚙️</div>
+    <div style="flex:1;">
+        <div style="font-weight:800; font-size:0.95rem;">Instalar Portal IAM</div>
+        <div style="font-size:0.8rem; color:var(--text-light); margin-top:2px;">Instale no seu dispositivo para gestão rápida de acessos.</div>
+    </div>
+    <div style="display:flex; flex-direction:column; gap:6px;">
+        <button class="btn btn-dark" style="padding:6px 12px; font-size:0.8rem;" onclick="installApp()">Instalar</button>
+        <button class="btn btn-light" style="padding:6px 12px; font-size:0.8rem;" onclick="dismissInstallBanner()">✕</button>
+    </div>
+</div>
+
+<div id="login-screen">
+    <div class="login-box">
+        <div class="login-symbol">IAM</div>
+        <div class="brand-mark">
+            <span class="dot"></span> DEXCO
+        </div>
+        <h2 style="margin-top:0; font-weight: 900; font-size: 1.4rem;">Portal IAM</h2>
+        <p>Identity & Access Management.<br>Acesso restrito a Administradores.</p>
+
+        <input type="password" id="input-senha" class="input-text" placeholder="Palavra-passe Mestra" style="text-align: center; font-size: 1.2rem; letter-spacing: 4px;" inputmode="numeric" onkeyup="if(event.key==='Enter') verificarLogin()">
+
+        <button class="btn btn-dark" onclick="verificarLogin()">Entrar no Portal</button>
+    </div>
+</div>
+
+<nav class="navbar">
+    <div class="navbar-brand">
+        <div class="navbar-brand-mark">IAM</div>
+        <div class="navbar-brand-copy">
+            <h1>IAM CENTER</h1>
+            <p>Central de Identidade e Acessos</p>
+        </div>
+    </div>
+    <button class="btn nav-exit" onclick="sair()">🚪 Sair</button>
+</nav>
+
+<div class="container">
+
+    <div class="dashboard-eyebrow">
+        <strong>Visão geral</strong>
+    </div>
+
+    <div class="presence-bar-slim">
+        <div class="presence-stat presence-stat-online" title="Ativos agora">
+            <span class="presence-indicator indicator-online"></span>
+            <strong id="stat-online">0</strong>
+            <span class="presence-label">Online agora</span>
+        </div>
+
+        <div class="presence-stat presence-stat-offline" title="Offline ou ausentes">
+            <span class="presence-indicator indicator-offline"></span>
+            <strong id="stat-offline">0</strong>
+            <span class="presence-label">Offline</span>
+        </div>
+
+        <div class="presence-stat presence-stat-blocked" title="Bloqueados no IAM">
+            <span class="presence-indicator indicator-blocked"></span>
+            <strong id="stat-blocked">0</strong>
+            <span class="presence-label">Bloqueados</span>
+        </div>
+    </div>
+
+    <div class="header-actions">
+        <div class="search-row">
+            <div class="search-bar">
+                <span>⌕</span>
+                <input type="text" id="busca" placeholder="Buscar técnico por nome..." onkeyup="debounceBusca()">
+            </div>
+        </div>
+
+        <div class="filters-and-actions">
+            <div class="filter-pills">
+                <button class="filter-pill active" id="f-todos" onclick="setFiltro('todos')">Todos</button>
+                <button class="filter-pill" id="f-online" onclick="setFiltro('online')">🟢 Online</button>
+                <button class="filter-pill" id="f-bloqueados" onclick="setFiltro('bloqueados')">🔴 Bloqueados</button>
+            </div>
+
+            <div class="btn-group-header">
+                <button class="btn btn-light" style="width:auto; border: 1px solid var(--border);" onclick="abrirPainelModulos()">⚙️ Projetos / Linhas</button>
+                <button class="btn btn-light" style="width:auto; border: 1px solid var(--border);" onclick="abrirPainelBackup()">📦 Backup / Gov</button>
+                <button class="btn btn-dark" style="width:auto;" onclick="abrirPainelNovo()">➕ Novo Técnico</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="users-heading">
+        <strong>Técnicos</strong>
+        <span id="users-visible-count">0 usuários</span>
+    </div>
+
+    <div class="user-grid" id="grid-usuarios"></div>
+</div>
+
+<div class="offcanvas-overlay" id="overlay" onclick="fecharPaineis()"></div>
+
+<div class="offcanvas" id="painel-backup">
+    <div class="offcanvas-header">
+        <h2 id="backup-main-title">Governança & Backup</h2>
+        <button class="btn-close" onclick="fecharPaineis()">✕</button>
+    </div>
+
+    <div class="offcanvas-body">
+        <div class="form-group">
+            <label class="group-title">📥 Cópia de Segurança Global</label>
+            <p style="font-size:0.85rem; color:var(--text-light); margin-top:0;">Exporta toda a matriz de utilizadores e projetos num único ficheiro JSON. Guarde este ficheiro em local seguro.</p>
+            <button class="btn btn-dark" onclick="exportarBackupGeral()">Exportar Base de Dados (JSON)</button>
+        </div>
+
+        <div class="divider" style="margin: 16px 0;"></div>
+
+        <div class="form-group">
+            <label class="group-title">📤 Restauro de Matriz de Permissões</label>
+            <p style="font-size:0.85rem; color:var(--text-light); margin-top:0;">Importa um ficheiro JSON previamente exportado. Esta ação atualizará os registos atuais e criará os novos (Upsert seguro).</p>
+            <label class="btn btn-light" style="text-align:center; display:block; cursor:pointer; border: 1px dashed var(--text-light); padding: 14px;">
+                Selecionar Ficheiro JSON
+                <input type="file" accept=".json" style="display:none;" onchange="importarBackupGeral(event)">
+            </label>
+        </div>
+    </div>
+    <div class="offcanvas-footer">
+        <button class="btn btn-light" style="width:100%;" onclick="fecharPaineis()">Fechar Painel</button>
+    </div>
+</div>
+
+<div class="offcanvas" id="painel-edicao">
+    <div class="offcanvas-header">
+        <h2 id="painel-titulo">Editar Acessos</h2>
+        <button class="btn-close" onclick="fecharPaineis()">✕</button>
+    </div>
+
+    <div class="offcanvas-body">
+        <input type="hidden" id="edit-id">
+
+        <div class="form-group">
+            <label class="group-title">Nome Completo</label>
+            <input type="text" id="edit-nome" class="input-text" placeholder="Ex: João Silva" style="margin-bottom:0;">
+        </div>
+
+        <div class="form-group" style="margin-top: 4px;">
+            <label class="group-title">⚡ Aplicar Perfil Rápido</label>
+            <select id="preset-perfil" class="input-text" onchange="aplicarPreset()" style="margin-bottom:0; font-weight: bold; background: #f9fafb;">
+                <option value="">-- Selecione para preencher --</option>
+                <option value="bloqueado">🚫 Bloquear Todos os Acessos</option>
+                <option value="pleno">🛠️ Técnico de Base (Pleno)</option>
+                <option value="senior">⭐ Administrador de Turno (Sênior)</option>
+                <option value="master">👑 Gestor do Sistema (Master)</option>
+            </select>
+        </div>
+
+        <div class="divider"></div>
+
+        <div id="projetos-container" style="display: flex; flex-direction: column; gap: 12px;">
+            <p style="text-align:center; color:var(--text-light); font-size:0.85rem; margin:0;">A carregar módulos...</p>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="form-group" style="margin-top: auto;">
+            <label class="group-title" style="color:var(--error);">Zona de Perigo</label>
+            <button class="btn btn-light" id="btn-reset-senha" style="margin-bottom: 8px;" onclick="resetarSenha()">🔑 Exigir Nova Palavra-passe</button>
+            <button class="btn btn-light" id="btn-apagar-usr" style="color:var(--error); border-color: #fecaca;" onclick="excluirUtilizador()">🗑️ Apagar Conta Definitivamente</button>
+        </div>
+    </div>
+
+    <div class="offcanvas-footer">
+        <button class="btn btn-light" style="flex:1;" onclick="fecharPaineis()">Cancelar</button>
+        <button class="btn btn-dark" style="flex:2;" onclick="salvarUtilizador()">💾 Salvar Dados</button>
+    </div>
+</div>
+
+<div class="offcanvas" id="painel-modulos">
+    <div class="offcanvas-header">
+        <h2 id="modulos-main-title">Gestor de Projetos</h2>
+        <button class="btn-close" onclick="fecharPaineis()">✕</button>
+    </div>
+
+    <div class="offcanvas-body" id="view-modulos-lista">
+        <div class="form-group" style="flex: 1;">
+            <label class="group-title">Aplicativos no Ecossistema</label>
+            <div id="lista-modulos" class="module-list"></div>
+            <button class="btn btn-light" style="width:100%; border: 1px dashed var(--text-light); margin-top: 16px; background: #fff;" onclick="alternarVistaModulo(true)">➕ Criar Novo Aplicativo</button>
+        </div>
+    </div>
+    <div class="offcanvas-footer" id="footer-modulos-lista">
+        <button class="btn btn-light" style="width:100%;" onclick="fecharPaineis()">Fechar</button>
+    </div>
+
+    <div class="offcanvas-body" id="view-modulos-form" style="display: none;">
+        <div class="form-group">
+            <label class="group-title">Chave do Sistema (ID único)</label>
+            <input type="text" id="mod-id" class="input-text" placeholder="Ex: gestaoativos ou falhas" oninput="this.value = this.value.replace(/[^a-zA-Z0-9]/g, '').toLowerCase()">
+            <span style="font-size: 0.7rem; color: var(--text-light); display:block; margin-top:-8px; margin-bottom: 12px;">Para estoque use 'estoque'. Deve ser exato à chave no App.</span>
+        </div>
+
+        <div class="form-row">
+            <div class="form-group" style="flex: 0.3;">
+                <label class="group-title">Ícone</label>
+                <input type="text" id="mod-icon" class="input-text" placeholder="Ex: 📦">
+            </div>
+            <div class="form-group" style="flex: 0.7;">
+                <label class="group-title">Badge Curta</label>
+                <input type="text" id="mod-badge" class="input-text" placeholder="Ex: Ativos">
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label class="group-title">Nome de Exibição Completo</label>
+            <input type="text" id="mod-label" class="input-text" placeholder="Ex: Gestão de Ativos">
+        </div>
+    </div>
+    <div class="offcanvas-footer" id="footer-modulos-form" style="display: none;">
+        <button class="btn btn-light" style="flex:1;" onclick="alternarVistaModulo(false)">Voltar</button>
+        <button class="btn btn-dark" id="btn-salvar-mod" style="flex:2;" onclick="salvarModulo()">💾 Salvar Projeto</button>
+    </div>
+</div>
+
+<div class="offcanvas" id="painel-sublinhas">
+    <div class="offcanvas-header">
+        <h2 id="sublinhas-titulo">Gerenciar Linhas</h2>
+        <button class="btn-close" onclick="fecharSublinhas()">✕</button>
+    </div>
+    <div class="offcanvas-body">
+        <input type="hidden" id="sublines-project-id">
+        <div class="form-group">
+            <label class="group-title">Linhas / Setores Ativos</label>
+            <div id="lista-sublinhas-existentes" style="display: flex; flex-direction: column; gap: 8px;"></div>
+        </div>
+
+        <div class="divider" style="margin: 12px 0;"></div>
+
+        <div class="form-group">
+            <label class="group-title">➕ Cadastrar Nova Linha / Setor</label>
+            <input type="text" id="subline-nome-input" class="input-text" placeholder="Ex: FA3 ou Linha 3" style="margin-bottom:8px;">
+            <span style="font-size: 0.72rem; color: var(--text-light); display:block; margin-bottom: 12px;">Isto criará automaticamente a coleção de banco de dados e a liberará nas permissões.</span>
+            <button class="btn btn-dark" onclick="adicionarSublinhaAoProjeto()">➕ Adicionar Linha/Setor</button>
+        </div>
+    </div>
+    <div class="offcanvas-footer">
+        <button class="btn btn-light" style="width:100%;" onclick="fecharSublinhas()">Voltar aos Projetos</button>
+    </div>
+</div>
+
+<div class="toast" id="toast">Ação concluída com sucesso!</div>
+
+<script>
+    // ==========================================
+    // --- PWA E ATUALIZAÇÃO SILENCIOSA ---
+    // ==========================================
+    let newWorker;
+    if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+            navigator.serviceWorker.register('./sw.js').then(reg => {
+                setInterval(() => { reg.update(); }, 7200000); // 2h
+                reg.addEventListener('updatefound', () => {
+                    newWorker = reg.installing;
+                    newWorker.addEventListener('statechange', () => {
+                        if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                            const updateToast = document.getElementById('update-toast');
+                            updateToast.style.display = 'flex';
+                            setTimeout(() => updateToast.classList.add('show'), 100);
+                        }
+                    });
+                });
+            }).catch(console.error);
+        });
+
+        let refreshing;
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+            if (refreshing) return;
+            refreshing = true;
+            window.location.reload();
+        });
+    }
+
+    function applyUpdate() { if (newWorker) newWorker.postMessage({ action: 'skipWaiting' }); }
+
+    // --- LÓGICA DE INSTALAÇÃO PWA ---
+    let deferredPrompt;
+    window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredPrompt = e;
+        if(!sessionStorage.getItem('installDismissed')) {
+            setTimeout(() => {
+                const banner = document.getElementById('install-banner');
+                if(banner) banner.style.display = 'flex';
+            }, 1500);
+        }
+    });
+
+    function dismissInstallBanner() {
+        const banner = document.getElementById('install-banner');
+        if(banner) banner.style.display = 'none';
+        sessionStorage.setItem('installDismissed', 'true');
+    }
+
+    function installApp() {
+        if (deferredPrompt) {
+            deferredPrompt.prompt();
+            deferredPrompt.userChoice.then((choiceResult) => {
+                if (choiceResult.outcome === 'accepted') dismissInstallBanner();
+                deferredPrompt = null;
+            });
+        } else {
+            alert("Instale via opções do navegador ('Adicionar à Tela Inicial').");
+        }
+    }
+
+    // --- CONEXÃO FIREBASE (CHAVE EMPRESA/DEXCO) ---
+    const firebaseConfig = {
+      apiKey: "AIzaSyCgFZRX833_RQFJ59ns0Rk8gCGUJ2gri1Y",
+      authDomain: "dxapp-ae3e7.firebaseapp.com",
+      projectId: "dxapp-ae3e7",
+      storageBucket: "dxapp-ae3e7.firebasestorage.app",
+      messagingSenderId: "896839797270",
+      appId: "1:896839797270:web:687bf305e256c9c7728337"
+    };
+
+    if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+    const db = firebase.firestore();
+
+    let usuariosData = [];
+    let timeoutBusca = null;
+    let filtroAtual = 'todos';
+
+    const SENHA_MESTRA = "2708";
+
+    // MATRIZ DINÂMICA
+    let MODULOS_PROJETO = [];
+    const NIVEIS_ACESSO = [
+        { value: 'bloqueado', label: 'Block' },
+        { value: 'pleno', label: 'Pleno' },
+        { value: 'senior', label: 'Sênior' },
+        { value: 'master', label: 'Master' }
+    ];
+
+    window.onload = () => {
+        if (localStorage.getItem('iam_auth') === 'true') {
+            document.getElementById('login-screen').style.display = 'none';
+            iniciarPortal();
+        }
+        setInterval(atualizarTemposOffline, 10000);
+    };
+
+    function verificarLogin() {
+        if (document.getElementById('input-senha').value === SENHA_MESTRA) {
+            localStorage.setItem('iam_auth', 'true');
+            document.getElementById('login-screen').style.display = 'none';
+            iniciarPortal();
+        } else {
+            mostrarToast("Palavra-passe incorreta.");
+        }
+    }
+
+    function sair() {
+        localStorage.removeItem('iam_auth');
+        location.reload();
+    }
+
+    function normalizarNivel(nivelStr) {
+        if (!nivelStr) return 'bloqueado';
+        const nivel = nivelStr.toLowerCase();
+        if (nivel === 'padrao' || nivel === 'tecnico') return 'pleno';
+        if (!NIVEIS_ACESSO.some(n => n.value === nivel)) return 'bloqueado';
+        return nivel;
+    }
+
+    // --- CARREGAMENTO DE DADOS E MIGRAÇÃO SILENCIOSA DE LINHAS LEGADAS ---
+    function iniciarPortal() {
+        db.collection('projetos').onSnapshot(async snap => {
+            let tempModulos = [];
+            let legacyDocs = [];
+            let projetoEstoque = null;
+
+            snap.forEach(doc => {
+                let data = doc.data();
+                if (doc.id === 'estoque') {
+                    projetoEstoque = { key: doc.id, ...data, sublinhas: data.sublinhas || [] };
+                } else if (doc.id.startsWith('estoquefa') && doc.id !== 'estoque') {
+                    legacyDocs.push({ id: doc.id, ...data });
+                } else {
+                    tempModulos.push({
+                        key: doc.id,
+                        icon: data.icon || '📦',
+                        label: data.label || doc.id,
+                        aliasBadge: data.aliasBadge || doc.id,
+                        sublinhas: Array.isArray(data.sublinhas) ? data.sublinhas : []
+                    });
+                }
+            });
+
+            if (legacyDocs.length > 0 || !projetoEstoque) {
+                let batch = db.batch();
+                let sublinhasEstoque = projetoEstoque ? [...projetoEstoque.sublinhas] : [];
+
+                if (!projetoEstoque) {
+                    projetoEstoque = {
+                        key: 'estoque', icon: '🏭', label: 'Catálogo de Peças (Estoque)', aliasBadge: 'Estoque', sublinhas: []
+                    };
+                }
+
+                legacyDocs.forEach(leg => {
+                    if (!sublinhasEstoque.find(s => s.id === leg.id)) {
+                        sublinhasEstoque.push({
+                            id: leg.id,
+                            label: leg.label || `Linha ${leg.id.replace('estoquefa', 'FA').toUpperCase()}`,
+                            badge: leg.aliasBadge || leg.id.replace('estoquefa', 'FA').toUpperCase()
+                        });
+                    }
+                    batch.delete(db.collection('projetos').doc(leg.id));
+                });
+
+                if (sublinhasEstoque.length === 0) {
+                    sublinhasEstoque.push({ id: 'estoquefa1', label: 'Linha FA1 (Produção 1)', badge: 'FA1' });
+                    sublinhasEstoque.push({ id: 'estoquefa2', label: 'Linha FA2 (Produção 2)', badge: 'FA2' });
+                }
+
+                projetoEstoque.sublinhas = sublinhasEstoque;
+
+                batch.set(db.collection('projetos').doc('estoque'), {
+                    icon: projetoEstoque.icon,
+                    label: projetoEstoque.label,
+                    aliasBadge: projetoEstoque.aliasBadge,
+                    sublinhas: sublinhasEstoque
+                }, { merge: true });
+
+                try {
+                    await batch.commit();
+                    console.log("Migração inteligente de linhas concluída com sucesso.");
+                    return;
+                } catch(e) {
+                    console.error("Falha ao consolidar sub-linhas", e);
+                }
+            }
+
+            if (projetoEstoque) {
+                tempModulos.unshift({
+                    key: 'estoque',
+                    icon: projetoEstoque.icon,
+                    label: projetoEstoque.label,
+                    aliasBadge: projetoEstoque.aliasBadge,
+                    sublinhas: projetoEstoque.sublinhas
+                });
+            }
+
+            MODULOS_PROJETO = tempModulos;
+            montarDOMProjetos();
+            renderizarListaModulosAdmin();
+            carregarUsuarios();
+
+        }, erro => { console.error("Erro projetos", erro); mostrarToast("Falha ao carregar projetos."); });
+    }
+
+    function carregarUsuarios() {
+        db.collection('usuarios').onSnapshot(snap => {
+            usuariosData = [];
+            snap.forEach(doc => {
+                let data = doc.data();
+                let permData = data.permissoes || {};
+                let oldRole = data.role || 'bloqueado';
+                let hasPermissoes = Object.keys(permData).length > 0;
+                let permissoesTratadas = {};
+
+                MODULOS_PROJETO.forEach(mod => {
+                    if (mod.sublinhas && mod.sublinhas.length > 0) {
+                        mod.sublinhas.forEach(sl => {
+                            let valorCru = hasPermissoes ? (permData[sl.id] !== undefined ? permData[sl.id] : 'bloqueado') : oldRole;
+                            permissoesTratadas[sl.id] = normalizarNivel(valorCru);
+                        });
+                    } else {
+                        let valorCru = hasPermissoes ? (permData[mod.key] !== undefined ? permData[mod.key] : 'bloqueado') : oldRole;
+                        permissoesTratadas[mod.key] = normalizarNivel(valorCru);
+                    }
+                });
+
+                usuariosData.push({
+                    id: doc.id,
+                    nome: data.nome,
+                    senha: data.senha || '',
+                    roleLegacy: oldRole,
+                    perm: permissoesTratadas,
+                    sessaoAtiva: data.sessaoAtiva || null,
+                    online: data.online === true,
+                    ultimoHeartbeat: data.ultimoHeartbeat || null,
+                    appAtivo: data.appAtivo || '',
+                    linhaAtiva: data.linhaAtiva || ''
+                });
+            });
+            renderizarGrid();
+        }, erro => { console.error("Erro usuarios", erro); });
+    }
+
+    // --- RENDERIZAÇÃO DE INTERFACE & ARQUITETURA DE LINHAS POR PROJETO ---
+    function montarDOMProjetos() {
+        const container = document.getElementById('projetos-container');
+        let htmlFinal = '';
+
+        MODULOS_PROJETO.forEach(mod => {
+            if (mod.sublinhas && mod.sublinhas.length > 0) {
+                let sublinhasHtml = mod.sublinhas.map(sl => {
+                    let radiosHTML = NIVEIS_ACESSO.map(nivel => `<input type="radio" name="perm_${sl.id}" id="${sl.id}_${nivel.value}" value="${nivel.value}"><label for="${sl.id}_${nivel.value}">${nivel.label}</label>`).join('');
+                    return `<div class="form-group" style="margin-bottom: 12px;"><label class="group-title" style="color:#495057;">📍 ${sl.label}</label><div class="segmented-control seg-sys">${radiosHTML}</div></div>`;
+                }).join('');
+
+                htmlFinal += `
+                    <div style="background:#f8fafc; border:1px solid var(--border); border-radius:14px; padding:16px; margin-bottom:8px;">
+                        <h4 style="margin:0 0 14px 0; font-size:0.9rem; color:#111; letter-spacing:0.05em; display:flex; align-items:center; gap:8px;">${mod.icon} ${mod.label.toUpperCase()}</h4>
+                        ${sublinhasHtml}
+                    </div>
+                `;
+            } else {
+                let radiosHTML = NIVEIS_ACESSO.map(nivel => `<input type="radio" name="perm_${mod.key}" id="${mod.key}_${nivel.value}" value="${nivel.value}"><label for="${mod.key}_${nivel.value}">${nivel.label}</label>`).join('');
+                htmlFinal += `<div class="form-group" style="margin-bottom: 12px;"><label class="group-title" style="color:#495057;">${mod.icon} ${mod.label}</label><div class="segmented-control seg-sys">${radiosHTML}</div></div>`;
+            }
+        });
+
+        container.innerHTML = htmlFinal;
+    }
+
+    function renderizarListaModulosAdmin() {
+        const container = document.getElementById('lista-modulos');
+        if(MODULOS_PROJETO.length === 0) { container.innerHTML = `<p style="text-align:center;">Sem projetos registrados.</p>`; return; }
+
+        let htmlModulos = MODULOS_PROJETO.map(mod => {
+            let numLinhas = mod.sublinhas ? mod.sublinhas.length : 0;
+            return `
+                <div class="module-item">
+                    <div class="module-item-header">
+                        <div class="module-item-info">
+                            <strong>${mod.icon} ${mod.label}</strong>
+                            <span>ID: ${mod.key} | Badge: ${mod.aliasBadge}</span>
+                        </div>
+                        <div class="module-actions">
+                            <button class="btn-icon" onclick="prepararEdicaoModulo('${mod.key}')">✏️</button>
+                            <button class="btn-icon" style="color:var(--error);" onclick="excluirModulo('${mod.key}', '${mod.label}')">🗑️</button>
+                        </div>
+                    </div>
+                    <div style="padding-top: 6px; border-top: 1px dashed var(--border); display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+                        <span style="font-size:0.75rem; color:var(--text-light); font-weight:700;">📍 Linhas/Setores: ${numLinhas}</span>
+                        <button class="btn-icon" style="background:#f1f5f9; color:var(--primary);" onclick="abrirSublinhasProjeto('${mod.key}')">📍 Gerenciar Linhas</button>
+                    </div>
+                </div>
+            `;
+        });
+        container.innerHTML = htmlModulos.join('');
+    }
+
+    // --- SUB-GESTAO DE LINHAS UNIVERSAL ---
+    function abrirSublinhasProjeto(projectId) {
+        const mod = MODULOS_PROJETO.find(m => m.key === projectId);
+        if(!mod) return;
+
+        document.getElementById('sublines-project-id').value = projectId;
+        document.getElementById('sublinhas-titulo').innerText = `Linhas: ${mod.aliasBadge}`;
+        document.getElementById('subline-nome-input').value = '';
+
+        renderizarSublinhasExistentes(mod);
+        document.getElementById('painel-sublinhas').classList.add('open');
+    }
+
+    function renderizarSublinhasExistentes(mod) {
+        const container = document.getElementById('lista-sublinhas-existentes');
+        if (!mod.sublinhas || mod.sublinhas.length === 0) {
+            container.innerHTML = `<p style="font-size:0.8rem; color:var(--text-light); text-align:center;">Nenhuma linha/setor criada para este projeto.</p>`;
+            return;
+        }
+
+        container.innerHTML = mod.sublinhas.map(sl => `
+            <div class="subline-tag">
+                <span>📍 <strong>${sl.badge}</strong> - ${sl.label}</span>
+                <button class="btn-icon" style="color:var(--error); padding:2px 6px;" onclick="removerSublinhaDoProjeto('${mod.key}', '${sl.id}')">🗑️</button>
+            </div>
+        `).join('');
+    }
+
+    async function adicionarSublinhaAoProjeto() {
+        const projId = document.getElementById('sublines-project-id').value;
+        const nomeSublinha = document.getElementById('subline-nome-input').value.trim();
+        if(!nomeSublinha) return mostrarToast("Digite a identificação da Linha/Setor!");
+
+        const mod = MODULOS_PROJETO.find(m => m.key === projId);
+        if(!mod) return;
+
+        let idLimpo = nomeSublinha.toLowerCase().replace(/[^a-z0-9]/g, '');
+        let keySublinha = `${projId}_${idLimpo}`;
+        if(projId === 'estoque') keySublinha = `estoque${idLimpo}`;
+
+        let badgeSublinha = nomeSublinha.toUpperCase().replace('LINHA', '').trim();
+        let labelSublinha = nomeSublinha.toLowerCase().includes('linha') ? nomeSublinha : `Linha ${nomeSublinha}`;
+
+        let listaAtual = [...mod.sublinhas];
+        if (listaAtual.some(s => s.id === keySublinha)) return mostrarToast("Esta linha já existe neste projeto!");
+
+        listaAtual.push({ id: keySublinha, label: labelSublinha, badge: badgeSublinha });
+
+        try {
+            await db.collection('projetos').doc(projId).update({ sublinhas: listaAtual });
+            mostrarToast("Nova Linha/Setor adicionada!");
+            document.getElementById('subline-nome-input').value = '';
+
+            mod.sublinhas = listaAtual;
+            renderizarSublinhasExistentes(mod);
+            montarDOMProjetos();
+        } catch(e) {
+            mostrarToast("Erro ao gravar linha.");
+        }
+    }
+
+    async function removerSublinhaDoProjeto(projId, sublinhaId) {
+        if(!confirm("Remover esta linha/setor do projeto?")) return;
+        const mod = MODULOS_PROJETO.find(m => m.key === projId);
+        if(!mod) return;
+
+        let listaAtual = mod.sublinhas.filter(s => s.id !== sublinhaId);
+
+        try {
+            await db.collection('projetos').doc(projId).update({ sublinhas: listaAtual });
+            mostrarToast("Linha/Setor removida!");
+
+            mod.sublinhas = listaAtual;
+            renderizarSublinhasExistentes(mod);
+            montarDOMProjetos();
+        } catch(e) {
+            mostrarToast("Erro ao remover.");
+        }
+    }
+
+    function fecharSublinhas() {
+        document.getElementById('painel-sublinhas').classList.remove('open');
+    }
+
+    function escapeHtml(value) {
+        return String(value ?? '').replace(/[&<>"']/g, char => ({
+            '&': '&amp;',
+            '<': '&lt;',
+            '>': '&gt;',
+            '"': '&quot;',
+            "'": '&#039;'
+        }[char]));
+    }
+
+    function converterParaData(value) {
+        if (!value) return null;
+
+        if (typeof value.toDate === 'function') {
+            const data = value.toDate();
+            return Number.isNaN(data.getTime()) ? null : data;
+        }
+
+        if (typeof value === 'object' && Number.isFinite(value.seconds)) {
+            const millis = (value.seconds * 1000) + Math.floor((value.nanoseconds || 0) / 1000000);
+            const data = new Date(millis);
+            return Number.isNaN(data.getTime()) ? null : data;
+        }
+
+        const data = new Date(value);
+        return Number.isNaN(data.getTime()) ? null : data;
+    }
+
+    function obterIniciais(nome) {
+        const partes = String(nome || '')
+            .trim()
+            .split(/\s+/)
+            .filter(Boolean);
+
+        if (partes.length === 0) return 'US';
+        if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase();
+
+        return `${partes[0][0]}${partes[partes.length - 1][0]}`.toUpperCase();
+    }
+
+    function formatarNivelAcesso(level) {
+        const labels = {
+            pleno: 'Pleno',
+            senior: 'Sênior',
+            master: 'Master'
+        };
+        return labels[level] || level;
+    }
+
+    function getBadgeHtml(alias, level) {
+        const nivel = normalizarNivel(level);
+        if (nivel === 'bloqueado') return '';
+
+        const aliasSeguro = escapeHtml(alias);
+        const nivelSeguro = escapeHtml(formatarNivelAcesso(nivel));
+
+        return `
+            <div class="access-chip access-${nivel}">
+                <span class="access-chip-name" title="${aliasSeguro}">${aliasSeguro}</span>
+                <span class="access-chip-level">${nivelSeguro}</span>
+            </div>
+        `;
+    }
+
+    function formatarVistoPorUltimo(value) {
+        const dataLog = converterParaData(value);
+        if (!dataLog) return 'Nunca';
+
+        const agora = new Date();
+        const diffEmSegundos = Math.max(0, Math.floor((agora - dataLog) / 1000));
+
+        if (diffEmSegundos < 60) return 'Agora mesmo';
+        if (diffEmSegundos < 3600) return `Há ${Math.floor(diffEmSegundos / 60)} min`;
+
+        if (dataLog.toDateString() === agora.toDateString()) {
+            return `Hoje às ${dataLog.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}`;
+        }
+
+        return `${dataLog.toLocaleDateString('pt-PT', { day: '2-digit', month: 'short' })} às ${dataLog.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}`;
+    }
+
+    function atualizarTemposOffline() {
+        document.querySelectorAll('.time-updater').forEach(el => {
+            const meta = el.querySelector('.session-meta');
+            if (!meta) return;
+
+            const hb = el.getAttribute('data-heartbeat');
+            const app = el.getAttribute('data-app') || '';
+            const linha = el.getAttribute('data-linha') || '';
+
+            const appVisual = app ? ` • ${escapeHtml(app)}` : '';
+            const linhaVisual = linha
+                ? `<span class="badge-linha">📍 ${escapeHtml(linha)}</span>`
+                : '';
+
+            meta.innerHTML = `Visto por último: ${escapeHtml(formatarVistoPorUltimo(hb))}${appVisual}${linhaVisual}`;
+        });
+    }
+
+    function setFiltro(f) {
+        filtroAtual = f;
+        document.querySelectorAll('.filter-pill').forEach(el => el.classList.remove('active'));
+        document.getElementById('f-' + f).classList.add('active');
+        renderizarGrid();
+    }
+
+    function debounceBusca() {
+        clearTimeout(timeoutBusca);
+        timeoutBusca = setTimeout(() => { renderizarGrid(); }, 300);
+    }
+
+    // --- AÇÃO CRÍTICA DE SEGURANÇA (DERRUBAR SESSÃO) ---
+    window.derrubarSessao = async function(id) {
+        const usuario = usuariosData.find(item => item.id === id);
+        const nome = usuario?.nome || 'este técnico';
+
+        if(!confirm(`⚠️ AVISO DE SEGURANÇA\nDerrubar a sessão de ${nome} forçará o aplicativo dele a desconectar imediatamente.\nDeseja prosseguir?`)) return;
+
+        try {
+            await db.collection('usuarios').doc(id).update({
+                sessaoAtiva: "EXPULSO_IAM_" + Date.now(),
+                online: false,
+                appAtivo: ''
+            });
+            mostrarToast(`⚡ Sessão de ${nome} derrubada com sucesso!`);
+        } catch(e) {
+            console.error("Erro ao derrubar a sessão no Firebase", e);
+            mostrarToast("Erro ao derrubar sessão.");
+        }
+    };
+
+    function renderizarGrid() {
+        const grid = document.getElementById('grid-usuarios');
+        const termo = (document.getElementById('busca')?.value || '').trim().toLocaleLowerCase('pt-PT');
+
+        let countOnline = 0;
+        let countOffline = 0;
+        let countBlocked = 0;
+
+        usuariosData.forEach(usuario => {
+            const temAlgumAcesso = Object.values(usuario.perm || {}).some(valor => valor !== 'bloqueado');
+            const heartbeat = converterParaData(usuario.ultimoHeartbeat);
+            const idadeHeartbeat = heartbeat ? (Date.now() - heartbeat.getTime()) / 1000 : Number.POSITIVE_INFINITY;
+
+            usuario.isBloqueado = !temAlgumAcesso;
+            usuario.isRealmenteOnline = Boolean(
+                usuario.online === true &&
+                heartbeat &&
+                idadeHeartbeat >= 0 &&
+                idadeHeartbeat <= 35
+            );
+
+            if (usuario.isBloqueado) countBlocked++;
+            else if (usuario.isRealmenteOnline) countOnline++;
+            else countOffline++;
+        });
+
+        document.getElementById('stat-online').innerText = countOnline;
+        document.getElementById('stat-offline').innerText = countOffline;
+        document.getElementById('stat-blocked').innerText = countBlocked;
+
+        const filtrados = usuariosData.filter(usuario => {
+            const nome = String(usuario.nome || '').toLocaleLowerCase('pt-PT');
+            if (!nome.includes(termo)) return false;
+            if (filtroAtual === 'online' && !usuario.isRealmenteOnline) return false;
+            if (filtroAtual === 'bloqueados' && !usuario.isBloqueado) return false;
+            return true;
+        });
+
+        const pesoEstado = usuario => {
+            if (usuario.isRealmenteOnline) return 0;
+            if (usuario.isBloqueado) return 2;
+            return 1;
+        };
+
+        filtrados.sort((a, b) => {
+            const diferencaEstado = pesoEstado(a) - pesoEstado(b);
+            if (diferencaEstado !== 0) return diferencaEstado;
+            return String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-PT');
+        });
+
+        const contadorVisiveis = document.getElementById('users-visible-count');
+        if (contadorVisiveis) {
+            contadorVisiveis.innerText = `${filtrados.length} ${filtrados.length === 1 ? 'usuário' : 'usuários'}`;
+        }
+
+        const htmlCartoes = filtrados.map(usuario => {
+            const nomeSeguro = escapeHtml(usuario.nome || 'Utilizador sem nome');
+            const idSeguro = escapeHtml(usuario.id || '');
+            const iniciais = escapeHtml(obterIniciais(usuario.nome));
+            const heartbeat = converterParaData(usuario.ultimoHeartbeat);
+            const heartbeatIso = heartbeat ? heartbeat.toISOString() : '';
+            const appSeguro = escapeHtml(usuario.appAtivo || 'Aplicativo não informado');
+            const linhaSegura = escapeHtml(usuario.linhaAtiva || '');
+
+            let estadoClasse = 'is-offline';
+            let estadoRotulo = 'Offline';
+            let avatarClasse = '';
+
+            if (usuario.isBloqueado) {
+                estadoClasse = 'is-blocked';
+                estadoRotulo = 'Bloqueado';
+                avatarClasse = 'is-blocked';
+            } else if (usuario.isRealmenteOnline) {
+                estadoClasse = 'is-online';
+                estadoRotulo = 'Online';
+                avatarClasse = 'is-online';
+            }
+
+            const acessos = [];
+
+            MODULOS_PROJETO.forEach(modulo => {
+                if (Array.isArray(modulo.sublinhas) && modulo.sublinhas.length > 0) {
+                    modulo.sublinhas.forEach(linha => {
+                        const nivel = normalizarNivel(usuario.perm?.[linha.id]);
+                        if (nivel !== 'bloqueado') {
+                            acessos.push({
+                                alias: `${modulo.icon || '📦'} ${linha.badge || linha.label || linha.id}`,
+                                nivel
+                            });
+                        }
+                    });
+                } else {
+                    const nivel = normalizarNivel(usuario.perm?.[modulo.key]);
+                    if (nivel !== 'bloqueado') {
+                        acessos.push({
+                            alias: `${modulo.icon || '📦'} ${modulo.aliasBadge || modulo.label || modulo.key}`,
+                            nivel
+                        });
+                    }
+                }
+            });
+
+            const prioridadeNivel = { master: 0, senior: 1, pleno: 2 };
+            acessos.sort((a, b) => {
+                const porNivel = (prioridadeNivel[a.nivel] ?? 9) - (prioridadeNivel[b.nivel] ?? 9);
+                return porNivel !== 0 ? porNivel : a.alias.localeCompare(b.alias, 'pt-PT');
+            });
+
+            const acessosVisiveis = acessos.slice(0, 4);
+            const acessosExtras = acessos.slice(4);
+
+            const acessosPrincipaisHtml = acessosVisiveis.length
+                ? `<div class="access-grid">${acessosVisiveis.map(item => getBadgeHtml(item.alias, item.nivel)).join('')}</div>`
+                : `<div class="access-empty"><span>🚫</span><span>Nenhum acesso liberado</span></div>`;
+
+            const acessosExtrasHtml = acessosExtras.length
+                ? `
+                    <details class="access-more">
+                        <summary>＋ Ver mais ${acessosExtras.length} ${acessosExtras.length === 1 ? 'acesso' : 'acessos'}</summary>
+                        <div class="access-grid">
+                            ${acessosExtras.map(item => getBadgeHtml(item.alias, item.nivel)).join('')}
+                        </div>
+                    </details>
+                `
+                : '';
+
+            const credencialHtml = usuario.senha === ''
+                ? `
+                    <div class="user-credential-alert">
+                        <span>🔑</span>
+                        <div class="user-credential-alert-copy">
+                            <strong>Primeiro acesso pendente</strong>
+                            <span>O técnico ainda precisa registar a palavra-passe.</span>
+                        </div>
+                    </div>
+                `
+                : '';
+
+            const linhaHtml = linhaSegura
+                ? `<span class="badge-linha">📍 ${linhaSegura}</span>`
+                : '';
+
+            let sessaoHtml;
+
+            if (usuario.isBloqueado) {
+                sessaoHtml = `
+                    <div class="user-session-panel is-blocked">
+                        <div class="session-icon">⛔</div>
+                        <div class="session-copy">
+                            <strong class="session-title">Conta sem acessos</strong>
+                            <span class="session-meta">Libere pelo menos uma permissão para reativar.</span>
+                        </div>
+                    </div>
+                `;
+            } else if (usuario.isRealmenteOnline) {
+                sessaoHtml = `
+                    <div class="user-session-panel is-online">
+                        <div class="session-icon">●</div>
+                        <div class="session-copy">
+                            <strong class="session-title">${appSeguro}</strong>
+                            <span class="session-meta">Ativo agora ${linhaHtml}</span>
+                        </div>
+                    </div>
+                `;
+            } else {
+                sessaoHtml = `
+                    <div class="user-session-panel time-updater"
+                         data-heartbeat="${escapeHtml(heartbeatIso)}"
+                         data-app="${appSeguro}"
+                         data-linha="${linhaSegura}">
+                        <div class="session-icon">◷</div>
+                        <div class="session-copy">
+                            <strong class="session-title">Sessão offline</strong>
+                            <span class="session-meta">
+                                Visto por último: ${escapeHtml(formatarVistoPorUltimo(heartbeatIso))} • ${appSeguro} ${linhaHtml}
+                            </span>
+                        </div>
+                    </div>
+                `;
+            }
+
+            const podeExpulsar = Boolean((usuario.sessaoAtiva || usuario.isRealmenteOnline) && !usuario.isBloqueado);
+            const classeAcoes = podeExpulsar ? '' : 'single-action';
+
+            const botaoExpulsar = podeExpulsar
+                ? `
+                    <button class="user-action-btn user-action-kick"
+                            type="button"
+                            data-user-id="${idSeguro}"
+                            onclick="window.derrubarSessao(this.dataset.userId)">
+                        <span>⚡</span><span>Encerrar sessão</span>
+                    </button>
+                `
+                : '';
+
+            return `
+                <article class="user-card ${estadoClasse}">
+                    <div class="user-card-header">
+                        <div class="user-identity">
+                            <div class="user-avatar ${avatarClasse}">
+                                ${iniciais}
+                                <span class="avatar-status-dot"></span>
+                            </div>
+                            <div class="user-identity-copy">
+                                <h3 class="uc-name">${nomeSeguro}</h3>
+                                <div class="user-subtitle">
+                                    ${usuario.senha === '' ? 'Credencial pendente' : 'Credencial configurada'}
+                                </div>
+                            </div>
+                        </div>
+                        <span class="user-state-pill ${estadoClasse}">${estadoRotulo}</span>
+                    </div>
+
+                    ${credencialHtml}
+                    ${sessaoHtml}
+
+                    <section class="user-access-section">
+                        <div class="user-section-heading">
+                            <strong>Acessos liberados</strong>
+                            <span class="access-count">${acessos.length} ${acessos.length === 1 ? 'acesso' : 'acessos'}</span>
+                        </div>
+                        ${acessosPrincipaisHtml}
+                        ${acessosExtrasHtml}
+                    </section>
+
+                    <div class="user-card-actions ${classeAcoes}">
+                        <button class="user-action-btn user-action-edit"
+                                type="button"
+                                data-user-id="${idSeguro}"
+                                onclick="abrirPainelEdicao(this.dataset.userId)">
+                            <span>✏️</span><span>Editar acessos</span>
+                        </button>
+                        ${botaoExpulsar}
+                    </div>
+                </article>
+            `;
+        });
+
+        if (htmlCartoes.length > 0) {
+            grid.innerHTML = htmlCartoes.join('');
+        } else {
+            const mensagem = termo || filtroAtual !== 'todos'
+                ? 'Nenhum técnico corresponde à pesquisa ou ao filtro selecionado.'
+                : 'Nenhum técnico foi cadastrado no IAM.';
+
+            grid.innerHTML = `
+                <div class="empty-state-iam">
+                    <div style="font-size:2rem; margin-bottom:10px;">👤</div>
+                    <strong>Nenhum técnico encontrado</strong>
+                    <span>${escapeHtml(mensagem)}</span>
+                </div>
+            `;
+        }
+    }
+
+    function aplicarPreset() {
+        const nivelSelecionado = document.getElementById('preset-perfil').value;
+        if(!nivelSelecionado) return;
+
+        MODULOS_PROJETO.forEach(mod => {
+            if (mod.sublinhas && mod.sublinhas.length > 0) {
+                mod.sublinhas.forEach(sl => {
+                    const radio = document.querySelector(`input[name="perm_${sl.id}"][value="${nivelSelecionado}"]`);
+                    if(radio) radio.checked = true;
+                });
+            } else {
+                const radio = document.querySelector(`input[name="perm_${mod.key}"][value="${nivelSelecionado}"]`);
+                if(radio) radio.checked = true;
+            }
+        });
+    }
+
+    // --- GERENCIAMENTO DOS PAINEIS/GAVETAS ---
+    function fecharPaineis() {
+        document.getElementById('overlay').classList.remove('active');
+        document.querySelectorAll('.offcanvas').forEach(e => e.classList.remove('open'));
+    }
+
+    function abrirPainelNovo() {
+        fecharPaineis();
+        document.getElementById('painel-titulo').innerText = "Novo Técnico";
+        document.getElementById('edit-id').value = '';
+        document.getElementById('edit-nome').value = '';
+        document.getElementById('preset-perfil').value = '';
+
+        MODULOS_PROJETO.forEach(mod => {
+            if (mod.sublinhas && mod.sublinhas.length > 0) {
+                mod.sublinhas.forEach(sl => {
+                    const radio = document.querySelector(`input[name="perm_${sl.id}"][value="bloqueado"]`);
+                    if(radio) radio.checked = true;
+                });
+            } else {
+                const radio = document.querySelector(`input[name="perm_${mod.key}"][value="bloqueado"]`);
+                if(radio) radio.checked = true;
+            }
+        });
+
+        document.getElementById('btn-reset-senha').style.display = 'none';
+        document.getElementById('btn-apagar-usr').style.display = 'none';
+        document.getElementById('overlay').classList.add('active');
+        document.getElementById('painel-edicao').classList.add('open');
+    }
+
+    function abrirPainelEdicao(id) {
+        fecharPaineis();
+        let u = usuariosData.find(x => x.id === id);
+        if(!u) return;
+
+        document.getElementById('painel-titulo').innerText = "Editar Técnico";
+        document.getElementById('edit-id').value = u.id;
+        document.getElementById('edit-nome').value = u.nome;
+        document.getElementById('preset-perfil').value = '';
+
+        MODULOS_PROJETO.forEach(mod => {
+            if (mod.sublinhas && mod.sublinhas.length > 0) {
+                mod.sublinhas.forEach(sl => {
+                    let nivelAtual = u.perm[sl.id] || 'bloqueado';
+                    const radio = document.querySelector(`input[name="perm_${sl.id}"][value="${nivelAtual}"]`);
+                    if(radio) radio.checked = true;
+                });
+            } else {
+                let nivelAtual = u.perm[mod.key] || 'bloqueado';
+                const radio = document.querySelector(`input[name="perm_${mod.key}"][value="${nivelAtual}"]`);
+                if(radio) radio.checked = true;
+            }
+        });
+
+        document.getElementById('btn-reset-senha').style.display = 'block';
+        document.getElementById('btn-apagar-usr').style.display = 'block';
+        document.getElementById('overlay').classList.add('active');
+        document.getElementById('painel-edicao').classList.add('open');
+    }
+
+    function alternarVistaModulo(isForm, isEdicao = false) {
+        if(isForm) {
+            document.getElementById('view-modulos-lista').style.display = 'none';
+            document.getElementById('footer-modulos-lista').style.display = 'none';
+            document.getElementById('view-modulos-form').style.display = 'flex';
+            document.getElementById('footer-modulos-form').style.display = 'flex';
+            document.getElementById('modulos-main-title').innerText = isEdicao ? "✏️ Editar Aplicativo" : "➕ Novo Aplicativo";
+            document.getElementById('btn-salvar-mod').innerHTML = isEdicao ? "💾 Atualizar" : "➕ Criar";
+            if(!isEdicao) {
+                document.getElementById('mod-id').value = '';
+                document.getElementById('mod-id').disabled = false;
+                document.getElementById('mod-icon').value = '📦';
+                document.getElementById('mod-badge').value = '';
+                document.getElementById('mod-label').value = '';
+            }
+        } else {
+            document.getElementById('view-modulos-lista').style.display = 'flex';
+            document.getElementById('footer-modulos-lista').style.display = 'flex';
+            document.getElementById('view-modulos-form').style.display = 'none';
+            document.getElementById('footer-modulos-form').style.display = 'none';
+            document.getElementById('modulos-main-title').innerText = "Gestor de Projetos";
+        }
+    }
+
+    function abrirPainelModulos() {
+        fecharPaineis();
+        renderizarListaModulosAdmin();
+        alternarVistaModulo(false);
+        document.getElementById('overlay').classList.add('active');
+        document.getElementById('painel-modulos').classList.add('open');
+    }
+
+    function abrirPainelBackup() {
+        fecharPaineis();
+        document.getElementById('overlay').classList.add('active');
+        document.getElementById('painel-backup').classList.add('open');
+    }
+
+    function prepararEdicaoModulo(key) {
+        const mod = MODULOS_PROJETO.find(m => m.key === key);
+        if(!mod) return;
+        document.getElementById('mod-id').value = mod.key;
+        document.getElementById('mod-id').disabled = true;
+        document.getElementById('mod-icon').value = mod.icon;
+        document.getElementById('mod-badge').value = mod.aliasBadge;
+        document.getElementById('mod-label').value = mod.label;
+        alternarVistaModulo(true, true);
+    }
+
+    // --- TRANSAÇÕES DE BANCO E CRUD ---
+    async function excluirModulo(key, label) {
+        if(!confirm(`Excluir o aplicativo "${label}" do sistema?`)) return;
+        try {
+            await db.collection('projetos').doc(key).delete();
+            mostrarToast("Aplicativo excluído!");
+            alternarVistaModulo(false);
+        } catch(e) {
+            mostrarToast("Erro ao excluir.");
+        }
+    }
+
+    async function salvarModulo() {
+        const id = document.getElementById('mod-id').value.trim();
+        const icon = document.getElementById('mod-icon').value.trim();
+        const badge = document.getElementById('mod-badge').value.trim();
+        const label = document.getElementById('mod-label').value.trim();
+        if(!id || !label) return mostrarToast("ID e Nome são obrigatórios!");
+        try {
+            await db.collection('projetos').doc(id).set({ icon: icon || '📦', label: label, aliasBadge: badge || label }, { merge: true });
+            mostrarToast("Aplicativo gravado!");
+            alternarVistaModulo(false);
+        } catch(e) {
+            mostrarToast("Erro ao salvar.");
+        }
+    }
+
+    async function salvarUtilizador() {
+        const id = document.getElementById('edit-id').value;
+        const nome = document.getElementById('edit-nome').value.trim();
+        if(!nome) return mostrarToast("Nome obrigatório!");
+        let dictPermissoes = {};
+        let isMasterEmAlgum = false;
+
+        MODULOS_PROJETO.forEach(mod => {
+            if (mod.sublinhas && mod.sublinhas.length > 0) {
+                mod.sublinhas.forEach(sl => {
+                    const sel = document.querySelector(`input[name="perm_${sl.id}"]:checked`);
+                    let val = sel ? sel.value : 'bloqueado';
+                    dictPermissoes[sl.id] = val;
+                    if(val === 'master') isMasterEmAlgum = true;
+                });
+            } else {
+                const sel = document.querySelector(`input[name="perm_${mod.key}"]:checked`);
+                let val = sel ? sel.value : 'bloqueado';
+                dictPermissoes[mod.key] = val;
+                if(val === 'master') isMasterEmAlgum = true;
+            }
+        });
+
+        const payload = { nome: nome, role: isMasterEmAlgum ? 'master' : 'padrao', permissoes: dictPermissoes };
+        try {
+            if(id) {
+                await db.collection('usuarios').doc(id).update(payload);
+                mostrarToast("Acessos atualizados!");
+            } else {
+                payload.senha = '';
+                await db.collection('usuarios').doc('usr_' + Date.now()).set(payload);
+                mostrarToast("Técnico registado!");
+            }
+            fecharPaineis();
+        } catch(e) {
+            mostrarToast("Erro.");
+        }
+    }
+
+    async function resetarSenha() {
+        if(!confirm("Tem a certeza?")) return;
+        try {
+            await db.collection('usuarios').doc(document.getElementById('edit-id').value).update({ senha: '' });
+            mostrarToast("Palavra-passe removida.");
+            fecharPaineis();
+        } catch(e) {}
+    }
+
+    async function excluirUtilizador() {
+        if(!confirm("AÇÃO IRREVERSÍVEL: Tem certeza?")) return;
+        try {
+            await db.collection('usuarios').doc(document.getElementById('edit-id').value).delete();
+            mostrarToast("Utilizador apagado.");
+            fecharPaineis();
+        } catch(e) {}
+    }
+
+    // ==========================================
+    // --- LÓGICA DE BACKUP & GOVERNANÇA (JSON) ---
+    // ==========================================
+
+    async function exportarBackupGeral() {
+        try {
+            mostrarToast("A ler base de dados... Aguarde.");
+            const [snapUsers, snapProjetos] = await Promise.all([
+                db.collection('usuarios').get(),
+                db.collection('projetos').get()
+            ]);
+
+            const data = {
+                timestamp: new Date().toISOString(),
+                colecoes: {
+                    usuarios: snapUsers.docs.map(doc => ({ id: doc.id, ...doc.data() })),
+                    projetos: snapProjetos.docs.map(doc => ({ id: doc.id, ...doc.data() }))
+                }
+            };
+
+            const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+            const nomeArquivo = `backup_iam_dexco_${new Date().toISOString().split('T')[0]}.json`;
+
+            if (window.showSaveFilePicker) {
+                try {
+                    const fileHandle = await window.showSaveFilePicker({
+                        suggestedName: nomeArquivo,
+                        types: [{ accept: {'application/json': ['.json']} }]
+                    });
+                    const writable = await fileHandle.createWritable();
+                    await writable.write(blob);
+                    await writable.close();
+                    mostrarToast("Concluído!");
+                    fecharPaineis();
+                    return;
+                } catch (e) {
+                    if (e.name !== 'AbortError') throw e;
+                    return;
+                }
+            }
+
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = nomeArquivo;
+            a.click();
+            URL.revokeObjectURL(url);
+            mostrarToast("Concluído!");
+            fecharPaineis();
+        } catch (error) {
+            mostrarToast("Erro grave.");
+        }
+    }
+
+    async function importarBackupGeral(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+
+        reader.onload = async (e) => {
+            try {
+                const data = JSON.parse(e.target.result);
+                if (!data.colecoes || !data.colecoes.usuarios || !data.colecoes.projetos) throw new Error();
+                if (!confirm(`Foram detetados:\n- ${data.colecoes.usuarios.length} Utilizadores\n- ${data.colecoes.projetos.length} Projetos\n\nDeseja injetar na nuvem?`)) {
+                    event.target.value = '';
+                    return;
+                }
+
+                mostrarToast("A sincronizar... Aguarde.");
+                let chunks = [];
+                let currentChunk = db.batch();
+                let ops = 0;
+
+                [...data.colecoes.projetos, ...data.colecoes.usuarios].forEach((item, index) => {
+                    let isProjeto = index < data.colecoes.projetos.length;
+                    let docRef = db.collection(isProjeto ? 'projetos' : 'usuarios').doc(item.id);
+                    let objCopy = { ...item };
+                    delete objCopy.id;
+                    currentChunk.set(docRef, objCopy, { merge: true });
+                    ops++;
+                    if (ops >= 490) {
+                        chunks.push(currentChunk);
+                        currentChunk = db.batch();
+                        ops = 0;
+                    }
+                });
+
+                if (ops > 0) chunks.push(currentChunk);
+                for (let chunk of chunks) await chunk.commit();
+
+                mostrarToast("Matriz restaurada!");
+                fecharPaineis();
+                event.target.value = '';
+            } catch (err) {
+                alert("Erro de importação.");
+                event.target.value = '';
+            }
+        };
+
+        reader.readAsText(file);
+    }
+
+    function mostrarToast(msg) {
+        const t = document.getElementById('toast');
+        t.innerText = msg;
+        t.classList.add('show');
+        setTimeout(() => t.classList.remove('show'), 3000);
+    }
+</script>
+</body>
+</html>
