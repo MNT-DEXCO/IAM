@@ -1,60 +1,28 @@
-const CACHE_NAME = 'dexco-iam-v3';
-const ASSETS_TO_CACHE = [
-  './',
-  './index.html',
-  './manifest.json'
-];
-
-// 1. Instalação do Service Worker
-self.addEventListener('install', (event) => {
-    event.waitUntil(
-        caches.open(CACHE_NAME).then((cache) => {
-            return cache.addAll(ASSETS_TO_CACHE);
-        })
-    );
+// Incremente a versão para cada alteração no pacote publicado.
+const CACHE_NAME='dexco-iam-pwa-v4.2';
+const assets=['./','./index.html','./manifest.json','./icon-192.png','./icon-512.png'];
+const urls=new Set(assets.map(x=>new URL(x,self.registration.scope).href));
+self.addEventListener('install',event=>event.waitUntil((async()=>{
+ const cache=await caches.open(CACHE_NAME);
+ await cache.addAll([...urls].map(url=>new Request(url,{cache:'reload'})));
+})()));
+self.addEventListener('activate',event=>event.waitUntil((async()=>{
+ for(const key of await caches.keys()){
+  if(key!==CACHE_NAME && /^dexco-iam-(pwa-)?v[0-9.]+$/.test(key)) await caches.delete(key);
+ }
+ await self.clients.claim();
+})()));
+self.addEventListener('message',e=>{
+ if(e.data==='skipWaiting'||e.data?.action==='skipWaiting')e.waitUntil(self.skipWaiting());
 });
-
-// 2. Ativação e Limpeza
-self.addEventListener('activate', (event) => {
-    event.waitUntil(
-        caches.keys().then((cacheNames) => {
-            return Promise.all(
-                cacheNames.map((cache) => {
-                    if (cache !== CACHE_NAME) {
-                        return caches.delete(cache);
-                    }
-                })
-            );
-        })
-    );
-    event.waitUntil(self.clients.claim());
-});
-
-// 3. Intercetador de Rede (Obrigatório para Instalação)
-self.addEventListener('fetch', (event) => {
-    if (!event.request.url.startsWith(self.location.origin)) {
-        return;
-    }
-
-    event.respondWith(
-        caches.match(event.request).then((cachedResponse) => {
-            const fetchPromise = fetch(event.request).then((networkResponse) => {
-                caches.open(CACHE_NAME).then((cache) => {
-                    cache.put(event.request, networkResponse.clone());
-                });
-                return networkResponse;
-            }).catch(() => {
-                // Silencioso se estiver offline
-            });
-            
-            return cachedResponse || fetchPromise;
-        })
-    );
-});
-
-// 4. Conexão com o "Toast" de Atualização
-self.addEventListener('message', (event) => {
-    if (event.data && event.data.action === 'skipWaiting') {
-        self.skipWaiting();
-    }
+self.addEventListener('fetch',e=>{
+ const req=e.request;
+ if(req.method!=='GET'||!urls.has(req.url))return;
+ const cache=caches.open(CACHE_NAME);
+ const fresh=fetch(req,{cache:'no-cache'}).then(async r=>{
+  if(r.ok && !r.redirected) await (await cache).put(req,r.clone());
+  return r;
+ });
+ e.waitUntil(fresh.catch(()=>{}));
+ e.respondWith(cache.then(async c=>(await c.match(req))||fresh));
 });
