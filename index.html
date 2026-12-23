@@ -2165,6 +2165,41 @@ body:has(#install-banner[style*="flex"]) #login-screen{padding-bottom:170px}
     const auth=app.auth();
     auth.languageCode='pt-BR';
     const db=app.firestore();
+    const convites=db.collection('iamControle').doc('ativacao').collection('convites');
+    const liberado=perm=>Object.values(perm||{}).some(n=>normalizarNivel(n)!=='bloqueado');
+    function acessoApp(id,perfil){
+        const permissoes={};
+        for(const [k,v] of Object.entries(perfil.permissoes||{})){
+            const key=k.trim().toLowerCase();
+            if(!chaveValida(key)||key==='iam'||Object.hasOwn(permissoes,key))throw Error('Permissão inválida');
+            permissoes[key]=normalizarNivel(v);
+        }
+        if('ativos' in permissoes && !('ativos_fa1' in permissoes || 'ativos_fa2' in permissoes))permissoes.ativos_fa1=permissoes.ativos;
+        return {perfilId:id,nome:perfil.nome,permissoes,ativo:liberado(permissoes)};
+    }
+    function equipe(lote,id,perfil){
+        const ref=db.collection('planner_equipe').doc(id);
+        if(perfil&&liberado({nivel:acessoApp(id,perfil).permissoes.plannerfalhas}))lote.set(ref,{nome:perfil.nome});
+        else lote.delete(ref);
+    }
+    function calcularRotas(linhas){
+        const rotas={};
+        for(const l of linhas){
+            const id=l.id.trim().toLowerCase();
+            if(!/^[a-z0-9_-]+$/.test(id))throw Error('Linha inválida');
+            for(const [campo,prefixo,padrao] of [['colecaoPecas','pecas_','pecas_estoque'],['colecaoConfig','config_','pecas_configuracoes']]){
+                const col=String(l[campo]||l.dataSource?.[campo]||'').trim()||(id==='estoquefa1'?padrao:prefixo+id);
+                if(Object.hasOwn(rotas,col)||!(col===padrao||col.startsWith(prefixo))||!/^[a-z0-9_-]+$/.test(col)||(prefixo==='pecas_'&&col==='pecas_configuracoes'))throw Error('Coleção inválida');
+                rotas[col]=id;
+            }
+        }
+        return rotas;
+    }
+    async function garantirRotas(tx){
+        const ref=db.collection('projetos').doc('estoque');
+        const linhas=(await tx.get(ref)).data()?.sublinhas;
+        if(linhas?.length)tx.update(ref,{rotas:calcularRotas(linhas)});
+    }
     // O servidor aplica o UID e as regras. Esta comparação evita expor o endereço no HTML.
     async function emailTitular(email){
         const bytes=new TextEncoder().encode(String(email||'').trim().toLowerCase());
@@ -2253,7 +2288,7 @@ body:has(#install-banner[style*="flex"]) #login-screen{padding-bottom:170px}
         finally{botao.disabled=false; el('input-senha').value='';}
     }
     async function recuperar(email,exibir){
-        try{await auth.sendPasswordResetEmail(email);exibir('Se houver conta para este e-mail, confira sua caixa de entrada e o spam.');}
+        try{await auth.sendPasswordResetEmail(email);exibir('Se houver conta para este e-mail, confira sua caixa de entrada e o spam.');return true;}
         catch(e){exibir('Não foi possível concluir o pedido. Tente novamente mais tarde.');}
     }
     async function esqueci(){
@@ -2386,7 +2421,7 @@ window.addEventListener('load',iniciarAutenticacao);
                     icon: projetoEstoque.icon,
                     label: projetoEstoque.label,
                     aliasBadge: projetoEstoque.aliasBadge,
-                    sublinhas: sublinhasEstoque
+                    sublinhas: sublinhasEstoque, rotas:calcularRotas(sublinhasEstoque)
                 }, { merge: true });
 
                 try {
@@ -2431,13 +2466,15 @@ window.addEventListener('load',iniciarAutenticacao);
     }
     function carregarUsuarios(){
         if(pararUsuarios){atualizarListaIAM();return}
-        let antigos,novos;
+        let antigos,novos,enviados;
         const inicio=ciclo;
         atualizarListaIAM=()=>{
-            if(!aberto||inicio!==ciclo||!antigos||!novos)return;
+            if(!aberto||inicio!==ciclo||!antigos||!novos||!enviados)return;
             usuariosData=[];
             combinarPerfis(antigos,novos).forEach(doc=>{
                 const data=doc.dados;
+                const convite=doc.privado?enviados.get(data.email):null;
+                const enviado=convite?.perfilId===doc.id;
 
 
 
@@ -2466,7 +2503,8 @@ window.addEventListener('load',iniciarAutenticacao);
                     id:doc.id,legado:doc.legado,privado:!!doc.privado,
                     nome:data.nome,
                     email:doc.privado?data.email:'',
-                    migrado:!!data.authUid&&data.emailVerificado===true,
+                    enviado, suspenso:enviado&&!convite.ativo,
+                    migrado:enviado?!!convite.authUid&&convite.emailVerificado===true:(!doc.privado&&!!data.authUid&&data.emailVerificado===true),
 
 
 
@@ -2483,7 +2521,10 @@ window.addEventListener('load',iniciarAutenticacao);
         };
         const fimPrivado=privados().onSnapshot(s=>{novos=s.docs;atualizarListaIAM()},falhaAcesso);
         const fimAntigo=db.collection('usuarios').onSnapshot(s=>{antigos=s.docs;atualizarListaIAM()},falhaAcesso);
-        pararUsuarios=()=>{fimPrivado();fimAntigo();atualizarListaIAM=()=>{}};
+        const fimConvites=convites.onSnapshot(s=>{
+            enviados=new Map(s.docs.map(d=>[d.id,d.data()]));atualizarListaIAM();
+        },falhaAcesso);
+        pararUsuarios=()=>{fimConvites();fimPrivado();fimAntigo();atualizarListaIAM=()=>{}};
     }
     let atualizarListaIAM=()=>{};
 
@@ -2592,7 +2633,7 @@ window.addEventListener('load',iniciarAutenticacao);
         listaAtual.push({ id: keySublinha, label: labelSublinha, badge: badgeSublinha });
 
         try {
-            await db.collection('projetos').doc(projId).update({ sublinhas: listaAtual });
+            await db.collection('projetos').doc(projId).update({ sublinhas: listaAtual,...(projId==='estoque'?{rotas:calcularRotas(listaAtual)}:{}) });
             mostrarToast("Nova Linha/Setor adicionada!");
             document.getElementById('subline-nome-input').value = '';
 
@@ -2612,7 +2653,7 @@ window.addEventListener('load',iniciarAutenticacao);
         let listaAtual = mod.sublinhas.filter(s => s.id !== sublinhaId);
 
         try {
-            await db.collection('projetos').doc(projId).update({ sublinhas: listaAtual });
+            await db.collection('projetos').doc(projId).update({ sublinhas: listaAtual,...(projId==='estoque'?{rotas:calcularRotas(listaAtual)}:{}) });
             mostrarToast("Linha/Setor removida!");
 
             mod.sublinhas = listaAtual;
@@ -2746,11 +2787,10 @@ window.addEventListener('load',iniciarAutenticacao);
         if(!confirm(`⚠️ AVISO DE SEGURANÇA\nDerrubar a sessão de ${nome} forçará o aplicativo dele a desconectar imediatamente.\nDeseja prosseguir?`)) return;
 
         try {
-            await db.collection('usuarios').doc(id).update({
-                sessaoAtiva: "EXPULSO_IAM_" + Date.now(),
-                online: false,
-                appAtivo: ''
-            });
+            const lote=db.batch(),sessaoAtiva='EXPULSO_IAM_'+Date.now();
+            if(usuario.enviado)lote.update(convites.doc(usuario.email),{sessaoAtiva});
+            if(usuario.legado)lote.update(db.collection('usuarios').doc(id),{sessaoAtiva,online:false,appAtivo:''});
+            await lote.commit();
             mostrarToast(`⚡ Sessão de ${nome} derrubada com sucesso!`);
         } catch(e) {
             console.error("Erro ao derrubar a sessão no Firebase", e);
@@ -2884,17 +2924,15 @@ window.addEventListener('load',iniciarAutenticacao);
                 `
                 : '';
 
-            const credencialHtml = !usuario.migrado
-                ? `
-                    <div class="user-credential-alert">
-                        <span>🔑</span>
-                        <div class="user-credential-alert-copy">
-                            <strong>Migração pendente</strong>
-                            <span>${usuario.privado?'Perfil privado. O acesso aos aplicativos depende da migração.':'Cadastro antigo. Salve um e-mail para preparar o acesso.'}</span>
-                        </div>
-                    </div>
-                `
-                : '';
+            const [estado,cor,fundo,dica]=!acessos.length||usuario.suspenso
+                ? ['Bloqueado','#991b1b','#fef2f2','Revise as permissões em Editar acessos.']
+                : usuario.migrado
+                ? ['Conta vinculada','#166534','#ecfdf5','Identidade confirmada.']
+                : usuario.enviado
+                ? ['Aguardando confirmação','#1e40af','#eff6ff','O vínculo será confirmado no primeiro login em um aplicativo autorizado.']
+                : ['Convite pendente','#92400e','#fffbeb',usuario.email?'Em Editar acessos, toque em Enviar acesso.':'Cadastre o e-mail em Editar acessos.'];
+            const credencialHtml = `<div class="user-credential-alert" style="color:${cor};background:${fundo};border-color:${cor}33">
+                <div class="user-credential-alert-copy"><strong>${estado}</strong><span>${dica}</span></div></div>`;
 
             const linhaHtml = linhaSegura
                 ? `<span class="badge-linha">📍 ${linhaSegura}</span>`
@@ -2964,7 +3002,7 @@ window.addEventListener('load',iniciarAutenticacao);
                             <div class="user-identity-copy">
                                 <h3 class="uc-name">${nomeSeguro}</h3>
                                 <div class="user-subtitle">
-                                    ${!usuario.migrado ? 'Migração pendente' : 'Conta vinculada'}
+                                    ${usuario.privado?'Perfil privado':'Cadastro anterior'}
                                 </div>
                             </div>
                         </div>
@@ -3174,6 +3212,7 @@ window.addEventListener('load',iniciarAutenticacao);
         if(!nome) return mostrarToast("Nome obrigatório!");
         const email=el('edit-email').value.trim().toLowerCase();
         if((!email && !id) || !el('edit-email').checkValidity()) return mostrarToast('Informe um e-mail válido.');
+        if(email.includes('/'))return mostrarToast('Confira o e-mail.');
         if(email && usuariosData.some(u=>u.id!==id && u.email.trim().toLowerCase()===email)) return mostrarToast('E-mail já cadastrado.');
 
         let dictPermissoes = {};
@@ -3202,6 +3241,7 @@ window.addEventListener('load',iniciarAutenticacao);
         if(!email&&(!existente?.legado||existente?.privado))return mostrarToast('Informe o e-mail.');
         salvarUtilizador.ocupado=true;
         try{
+            const proprio=email&&await emailTitular(email);
             const destino=privados().doc(id||'iam_'+crypto.randomUUID());
             const antigo=existente?.legado?db.collection('usuarios').doc(id):null;
             await db.runTransaction(async tx=>{
@@ -3209,8 +3249,28 @@ window.addEventListener('load',iniciarAutenticacao);
                 const base=antigo?await tx.get(antigo):null;
                 if(!!existente?.privado!==ficha.exists||(antigo&&!base.exists))throw Error('Perfil alterado');
                 const dados=ficha.data()||base?.data()||{};
+                if(ficha.exists && dados.email!==existente.email)throw Error('Reabra o perfil');
+                let sincronizar=false;
+                if(ficha.exists&&dados.email){
+                    const ref=convites.doc(dados.email);
+                    const convite=(await tx.get(ref)).data();
+                    if(convite?.perfilId===id){
+                        if(email!==dados.email){
+                            if(convite.authUid)throw Error('Já vinculado');
+                            tx.delete(ref);
+                        }else sincronizar=true;
+                    }
+                }
                 const extras=Object.entries(dados.permissoes||{}).filter(([k])=>k.toLowerCase()!=='iam'&&!Object.keys(dictPermissoes).some(n=>n.toLowerCase()===k.trim().toLowerCase()));
                 const comum={nome,role:payload.role,permissoes:{...Object.fromEntries(extras),...dictPermissoes}};
+                if(proprio){
+                    const ref=convites.doc(email);
+                    const atual=(await tx.get(ref)).data();
+                    if(atual&&atual.perfilId!==destino.id)throw Error('Titular duplicado');
+                    await garantirRotas(tx);
+                    if(atual)tx.update(ref,acessoApp(destino.id,comum));else tx.set(ref,{...acessoApp(destino.id,comum),authUid:auth.currentUser.uid,emailVerificado:true});
+                }else if(sincronizar)tx.update(convites.doc(email),acessoApp(destino.id,comum));
+                equipe(tx,destino.id,comum);
                 if(antigo)tx.update(antigo,comum);
                 if(email)tx.set(destino,{...comum,email});
             });
@@ -3223,6 +3283,7 @@ window.addEventListener('load',iniciarAutenticacao);
     async function resetarSenha(){
         const u=usuariosData.find(t=>t.id===el('edit-id').value);
         if(!aberto||!u?.privado||!u.email)return mostrarToast('Salve o e-mail no perfil privado primeiro.');
+        if(!liberado(u.perm))return mostrarToast('Libere e salve pelo menos um acesso primeiro.');
         if(!confirm('Criar o login se necessário e enviar um link para definir a senha em '+u.email+'?'))return;
         const botao=el('btn-reset-senha');
         botao.disabled=true;
@@ -3240,7 +3301,20 @@ window.addEventListener('load',iniciarAutenticacao);
                     await secundario.signOut();
                 }catch(e){if(e.code!=='auth/email-already-in-use')throw e}
             }
-            if(aberto)await recuperar(u.email,mostrarToast);
+            if(!aberto)return;
+            if(await emailTitular(u.email))return recuperar(u.email,mostrarToast);
+            if(!await recuperar(u.email,mostrarToast))return;
+            await db.runTransaction(async tx=>{
+                const ref=convites.doc(u.email);
+                const atual=(await tx.get(privados().doc(u.id))).data();
+                const convite=(await tx.get(ref)).data();
+                if(atual?.email!==u.email||!liberado(atual.permissoes)|| (convite&&convite.perfilId!==u.id))throw Error('Perfil alterado');
+                await garantirRotas(tx);
+                equipe(tx,u.id,atual);
+                const acesso=acessoApp(u.id,atual);
+                if(!convite)tx.set(ref,acesso);else tx.update(ref,acesso);
+            });
+            mostrarToast(u.migrado?'Recuperação solicitada.':'Convite registrado. O técnico já pode definir a senha e entrar pelo aplicativo.');
         }catch{mostrarToast('Falha ao preparar acesso. Confira o e-mail e tente novamente.')}
         finally{botao.disabled=false;if(auxiliar)await auxiliar.delete()}
     }
@@ -3282,12 +3356,21 @@ window.addEventListener('load',iniciarAutenticacao);
     async function excluirUtilizador() {
         if(!aberto)return;
         const usuario=usuariosData.find(u=>u.id===el('edit-id').value);
+        if(usuario?.email&&await emailTitular(usuario.email))return mostrarToast('Perfil do titular protegido.');
         if(!usuario||!confirm('Excluir este perfil e suas permissões? A conta de login no Firebase permanece.'))return;
         try{
-            const lote=db.batch();
-            if(usuario.privado)lote.delete(privados().doc(usuario.id));
-            if(usuario.legado)lote.delete(db.collection('usuarios').doc(usuario.id));
-            await lote.commit();
+            await db.runTransaction(async tx=>{
+                if(usuario.privado){
+                    const ficha=privados().doc(usuario.id);
+                    const dados=(await tx.get(ficha)).data();
+                    if(dados?.email!==usuario.email)throw Error('Reabra o perfil');
+                    const ref=convites.doc(usuario.email);
+                    if((await tx.get(ref)).data()?.perfilId===usuario.id)tx.delete(ref);
+                    tx.delete(ficha);
+                }
+                equipe(tx,usuario.id,null);
+                if(usuario.legado)tx.delete(db.collection('usuarios').doc(usuario.id));
+            });
             mostrarToast('Perfil removido.');fecharPaineis();
         }catch{mostrarToast('Não foi possível remover o perfil.')}
     }
@@ -3392,7 +3475,12 @@ window.addEventListener('load',iniciarAutenticacao);
 
 
                     delete objCopy.id;
-                    currentChunk.set(docRef, objCopy, { merge: true });
+                    if(!isProjeto){
+                        const u=usuariosData.find(u=>u.id===item.id);
+                        if(u?.enviado){currentChunk.update(convites.doc(u.email),acessoApp(item.id,objCopy));ops++}
+                        equipe(currentChunk,item.id,objCopy);ops++;
+                    }
+                    currentChunk.set(docRef, objCopy, { merge: isProjeto });
                     ops++;
                     if (ops >= 490) {
                         chunks.push(currentChunk);

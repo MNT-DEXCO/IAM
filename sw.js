@@ -1,5 +1,5 @@
 // Incremente a versão para cada alteração no pacote publicado.
-const CACHE_NAME='dexco-iam-pwa-v4.2';
+const CACHE_NAME='dexco-iam-pwa-v4.4';
 const assets=['./','./index.html','./manifest.json','./icon-192.png','./icon-512.png'];
 const urls=new Set(assets.map(x=>new URL(x,self.registration.scope).href));
 self.addEventListener('install',event=>event.waitUntil((async()=>{
